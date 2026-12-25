@@ -201,7 +201,7 @@ body{background:#e8edf5}#shell{padding:0;width:min(100vw,418px);min-height:800px
 @media(max-height:650px){#shell main:not([hidden]){gap:10px;padding:14px 16px}.controlRow{margin-bottom:9px}#dots{margin:18px 0 13px}.metro{min-height:175px}.switches{padding:9px 4px}#shell main .quick button{min-height:64px;aspect-ratio:1.4}}
 @media(max-width:355px){.switches label{font-size:12px}.statLine b{font-size:22px}.entry{gap:8px}.entry b{font-size:13px}.entry .sub{font-size:11px}}
 </style>
-<body><div id="shell" style="display:block"><div id="page" style="border-radius:0;background:transparent"></div><aside id="tabs" style="pointer-events:auto;top:auto"></aside></div>
+<link rel="stylesheet" href="./library.css"><body><div id="shell" style="display:block"><div id="page" style="border-radius:0;background:transparent"></div><aside id="tabs" style="pointer-events:auto;top:auto"></aside></div>
 <script>
 const shell=document.querySelector('#shell'),main=document.querySelector('main'),page=document.querySelector('#page'),tabs=document.querySelector('#tabs')
 shell.insertBefore(main,tabs)
@@ -763,7 +763,7 @@ const sample=(k,n)=>!!data[keyFor(k,n)]
 const defaults=collection.map((_,k)=>k===0?3:1)
 const arrowIcon='<svg width="11" height="20" viewBox="0 0 12 22"><path d="M10 2L2 11L10 20" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 function shelf(restore=false){
- show(1,`
+ show(1,`${Library.bar()}
  ${pos?'<button onclick="lesson()" style="font-size:14px;padding:0 0 16px">继续练习 · '+books[book]+' 第 '+id.split(':')[1]+' 条　›</button>':''}
  <label class="searchBar"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13L18 18" stroke-linecap="round"/></svg><input type="search" id="query" placeholder="搜索教材、作者或作品号" aria-label="搜索教材" oninput="keyword=this.value;listBooks()"></label>
  <span class="filters">${['全部','入门','技巧','复调'].map(c=>`<button onclick="category='${c}';listBooks()">${c}</button>`).join('')}<span id="totalBooks"></span></span><span id="shelfGrid"></span>`)
@@ -913,7 +913,9 @@ function refreshDuration(){
 }
 function recordRow(k,r){
  let title,art
- if(k.includes(':')){
+ if(k.startsWith('lib:')){
+  title=Library.title(k.slice(4));art='<span class="typeIcon">'+uiIcon(0)+'</span>'
+ }else if(k.includes(':')){
   const bi=k.startsWith('11:')?0:1
   title=books[bi]+' · 第 '+k.split(':')[1]+' 条'
   art=jacket(bi)
@@ -940,8 +942,8 @@ function records(key=dayKey(),sample=false){
  <h2 class="statsTitle">练习明细<span>${sum.n?sum.hit+' / '+sum.n+' 正确':''}</span></h2>
  <span class="entries">${Object.entries(list).sort((a,b)=>b[1].ms-a[1].ms).map(([k,r])=>recordRow(k,r)).join('')||`<span class="emptyRecords">这一天还没有练习记录${sample?'':'<button onclick="go(1)">去选曲</button>'}</span>`}</span>
  ${sample?'':practiceStats.html(currentDay)}
- <span class="recordOptions"><span>${sample?'仅供预览':saved?'保存在此浏览器':'无法保存，仅本次有效'}</span>${currentDay!==today?'<button onclick="records(dayKey(),example)">回到今天</button>':''}${sample?'':'<button onclick="records(dayKey(),true)">查看示例</button>'}</span>
- <details class="recordNote"><summary>时长和正确率怎么算？</summary>跟练和答题从进入练习到离开，首次作答后才计入，超过 60 秒无操作暂停。节拍器单独运行计为自由练习，重叠时间只计一次。每日训练按整题首次提交评分，每个空都正确才算答对。曲谱按每次按键计算，包含重试。曲目按当天练过的不同曲号计数。</details><span id="offlineBadge"></span>`)
+ <span class="recordOptions"><span>${sample?'仅供预览':saved?'记录保存在本机':'无法保存，仅本次有效'}</span>${currentDay!==today?'<button onclick="records(dayKey(),example)">回到今天</button>':''}${sample?'':'<button onclick="records(dayKey(),true)">查看示例</button>'}</span>
+ <button id="pnSync" class="pnLink" onclick="Library.account()">${Library.status()}</button><details class="recordNote"><summary>时长和正确率怎么算？</summary>跟练和答题从进入练习到离开，首次作答后才计入，超过 60 秒无操作暂停。节拍器单独运行计为自由练习，重叠时间只计一次。每日训练按整题首次提交评分，每个空都正确才算答对。曲谱按每次按键计算，包含重试。曲目按当天练过的不同曲号计数。</details><span id="offlineBadge"></span>`)
  updateBadge()
 }
 
@@ -1528,4 +1530,4 @@ if('serviceWorker' in navigator && window.isSecureContext){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)reg.update().catch(()=>{})})
  }).catch(()=>{offlineState='未完成离线缓存，请联网重新打开';updateBadge()})
 }else{offlineState='当前浏览器或地址不支持离线缓存';updateBadge()}
-</script></body></html>
+</script><script src="./library.js"></script></body></html>
