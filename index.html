@@ -1,0 +1,1435 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PianoNote</title>
+<meta name="theme-color" content="#f5f6fa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PianoNote">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e6eaf1;color:#18191d;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;display:grid;place-items:center;min-height:100svh}main{width:min(100vw,410px);background:linear-gradient(#fff,#f4f5f9);padding:32px 24px;border-radius:38px;box-shadow:0 18px 60px #23385d18}header,section,footer,label{display:flex;align-items:center;justify-content:space-between}h1{font-size:31px;margin:0;letter-spacing:-1px}button,select{font:inherit;border:none;color:#0673ec;background:transparent;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.95)}header button{background:#eaf3ff;border-radius:24px;padding:10px 16px;font-size:14px;font-weight:600}article{position:relative;width:100%;aspect-ratio:360/285;margin:20px auto 0;text-align:center}svg{display:block}article svg{width:100%;touch-action:none;cursor:pointer}aside{position:absolute;top:30%;width:100%;pointer-events:none}strong{display:block;font:600 clamp(76px,24vw,102px)/1.1 Arial;letter-spacing:-6px;padding-right:6px}small{letter-spacing:2px;color:#767982;font-weight:600}section{position:absolute;bottom:0;width:82%;left:9%;font-weight:500}section button{width:48px;height:48px;background:white;border-radius:50%;box-shadow:0 3px 14px #25375c12;font:30px Arial}nav{display:flex;justify-content:center;gap:14px;margin:28px 0}i{width:12px;height:12px;background:#dce0e7;border-radius:20px}i:first-child{width:25px}i.on,#play{background:#087afa}div{background:white;border-radius:20px;padding:0 18px}label{height:55px}label+label{border-top:1px solid #eee}select{color:#686b75;text-align:right}input{appearance:none;width:48px;height:29px;border-radius:20px;background:#ccc;padding:2px;cursor:pointer}input:checked{background:#34c759}input:before{content:"";display:block;width:25px;height:25px;background:white;border-radius:50%;box-shadow:0 1px 4px #0002}input:checked:before{margin-left:19px}footer{justify-content:center;margin-top:26px}#play{border-radius:50%;color:white;width:78px;height:78px;display:grid;place-items:center;box-shadow:0 8px 22px #007aff38}@media(max-width:500px){body{background:#f4f5f9}main{width:100%;border-radius:0;min-height:100svh;box-shadow:none}article{max-width:360px}}
+</style>
+<main aria-label="首页节拍器">
+<span class="switches">
+<label><svg viewBox="0 0 24 24"><path d="M5 17V6l14-3v11M5 7l14-3"/><ellipse cx="3.7" cy="18" rx="2.6" ry="2.1"/><ellipse cx="16.7" cy="15" rx="2.6" ry="2.1"/></svg><span id="meterText">4/4</span><select aria-label="拍号" id="meter"><option>2/4</option><option>3/4</option><option selected>4/4</option><option>6/8</option></select></label>
+<label><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9ZM16 8q4 4 0 8M19 5q7 7 0 14"/></svg><span id="toneText">木鱼</span><select id="tone" aria-label="音色"><option>木鱼</option><option>电子音</option><option>轻响</option></select></label>
+<label class="accentIcon"><svg viewBox="0 0 24 24"><path d="M4 5l16 4-16 4M4 18v2M10 17v3M16 17v3M21 17v3"/></svg><span id="accentText">首拍重音</span><input id="accent" type="checkbox" aria-label="首拍重音" checked></label>
+<label><svg viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M10 2h4M12 2v4m6 2 2-2m-8 4v4l3 2"/></svg><span id="timerText">计时</span><select id="countdown" aria-label="计时方式"><option value="0">正计时</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option><option value="20">20 分钟</option><option value="30">30 分钟</option></select></label>
+</span>
+<span class="metro">
+<span class="rate"><button aria-label="减速" onclick="set(b-1)">−</button><span id="dial" role="slider" aria-label="速度，上下拖动可调整" aria-orientation="vertical" tabindex="0" aria-valuemin="30" aria-valuemax="240"><strong id="num"></strong></span><button aria-label="加速" onclick="set(b+1)">+</button></span>
+<span class="speedLabel">BPM　·　<span id="tempo"></span></span>
+<nav id="dots"></nav>
+<span class="elapsed"><button id="resetClock" aria-label="计时归零"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8.5 8.5 0 1 1 2 7"/></svg></button><time id="timeText">00:00</time></span>
+</span>
+<span class="controlRow">
+<button id="tap"><svg viewBox="0 0 24 24"><path d="M8 9a5 5 0 1 1 9 0M11 13V7a1.6 1.6 0 0 1 3 0v5l5 1q2 .5 1.5 3L19 21h-8l-5-6q-1-3 2-2l3 2z"/></svg><span id="tapText">轻点测速</span></button>
+<button id="play" aria-label="开始"><svg width="32" height="32" viewBox="0 0 32 32"><path id="icon" fill="white"/></svg></button>
+<button onclick="set(96);resetClock.click()" aria-label="重置速度和计时"><svg viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8.5 8.5 0 1 1 2 7"/></svg><span>重置</span></button>
+</span>
+
+</main>
+<script>
+let b=96,ctx,timer,beat=0,taps=[],next,run=false;
+function set(n){
+b=Math.max(30,Math.min(240,Math.round(n)));num.textContent=b;tempo.textContent=b<60?'广板':b<76?'慢板':b<108?'行板':b<120?'中板':b<168?'快板':'急板';
+dial.setAttribute('aria-valuenow',b)}
+let dragY,dragB
+dial.onpointerdown=e=>{dial.setPointerCapture(e.pointerId);dragY=e.clientY;dragB=b}
+dial.onpointermove=e=>{if(dial.hasPointerCapture(e.pointerId))set(dragB+(dragY-e.clientY)/2)}
+dial.onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();set(b+(/Right|Up/.test(e.key)?1:-1))}};
+tap.onclick=()=>{let t=performance.now();if(t-taps.at(-1)>2200)taps=[];taps.push(t);taps=taps.slice(-5);if(taps.length>1)set(60000*(taps.length-1)/(t-taps[0]));tapText.textContent='继续轻点';clearTimeout(tap.t);tap.t=setTimeout(()=>tapText.textContent='轻点测速',2200)};
+function light(k){dots.innerHTML=Array.from({length:parseInt(meter.value)},(_,i)=>'<i class="'+(i===k?'on':'')+'"></i>').join('')}
+meter.onchange=()=>{beat=0;light(0)};
+function tick(){let t=ctx.currentTime;if(next<t)next=t;if(next-t>.035)return;
+let k=beat++%parseInt(meter.value),o=ctx.createOscillator(),g=ctx.createGain(),i=tone.selectedIndex;
+o.frequency.value=[820,600,1350][i]*(accent.checked&&!k?1.55:1);o.type=i===1?'triangle':'sine';g.gain.setValueAtTime(i===2?.14:.35,next);g.gain.exponentialRampToValueAtTime(.0001,next+[.095,.16,.055][i]);o.connect(g).connect(ctx.destination);o.start(next);o.stop(next+.18);setTimeout(()=>{if(run)light(k)},1000*(next-t));next+=60/b}
+function update(){icon.setAttribute('d',run?'M7 4h6v24H7zM19 4h6v24h-6z':'M7 5Q7 2 10 4L28 15Q30 16 28 18L10 29Q7 31 7 28Z');play.setAttribute('aria-label',run?'暂停':'开始')}
+set(b);light(0);update()
+</script>
+<style>
+body{background:#e8edf5}#shell{padding:0;width:min(100vw,418px);min-height:800px;background:#f5f6fa;border-radius:34px;overflow:hidden;position:relative;padding-bottom:86px;box-shadow:0 24px 75px #1d39621a}main{padding:22px 24px;width:100%;min-height:0;box-shadow:none;border-radius:0}#page{padding:30px 21px}#tabs{position:absolute;bottom:0;left:0;width:100%;padding:12px 14px 20px;background:#ffffffee;border-top:1px solid #dddfe6;display:flex;justify-content:space-around}#tabs button{font-size:12px;color:#727783}#tabs svg{margin:0 auto 4px}.active{color:#0673ec!important}p{font-size:14px;color:#777d8c;line-height:1.65;margin:8px 0 20px}h2{font-size:20px;margin:26px 0 12px}h3{font-size:23px;margin:12px 0}.card,.hero,.row{background:white;border-radius:21px;padding:18px;width:100%;text-align:left;color:inherit}.hero{background:linear-gradient(120deg,#0865dc,#469eff);color:white;position:relative;overflow:hidden;padding:22px}.hero:after{content:'♫';position:absolute;font:160px Arial;right:-7px;bottom:-15px;transform:rotate(12deg);opacity:.16}.pill{display:inline-block;background:white;color:#0868de;border-radius:24px;padding:9px 16px;font-size:14px;font-weight:600}.row{display:flex;align-items:center;gap:14px;margin-bottom:10px;padding:15px}.row:after{content:'›';color:#b8bbc4;margin-left:auto;font-size:24px}.box{display:grid;place-items:center;width:49px;height:49px;background:#e6f0ff;color:#147aff;border-radius:14px;font-size:24px}.sub{display:block;font-size:13px;color:#7d8290;margin-top:5px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.grid button,.ans{background:white;padding:17px;border-radius:16px;color:#202632}.cover{display:block;border-radius:5px 14px 14px 5px;background:linear-gradient(115deg,#173958,#327998);color:white;padding:22px 12px;text-align:left;box-shadow:inset 6px 0 #0002;font-size:15px}.cover b{display:block;font:42px Georgia;margin:15px 0}.primary{width:100%;padding:15px;border-radius:16px;background:#087afa;color:white;margin-top:18px}.center{text-align:center}.card svg{width:100%}progress{width:100%;height:7px;accent-color:#087afa}.keys{display:flex;position:relative;margin-top:16px}.keys button{flex:1;padding:82px 0 12px;background:white;border:1px solid #dedfe6;border-radius:7px;color:#525969}.keys .black{position:absolute;top:0;background:#171b24;width:9%;padding:0;height:65px;z-index:2}.keys button:active{background:#87bfff}.back{padding:0;margin-bottom:24px}#msg{min-height:30px;color:#0673ec;margin:18px 0}.card{margin:18px 0}.card h3{font-size:20px}button{touch-action:manipulation}@media(max-width:500px){#shell{border-radius:0;min-height:100svh;width:100%}}
+</style>
+<style>
+/* Common phone layout */
+#shell,#shell.library{display:flex!important;flex-direction:column;width:min(100vw,418px);min-height:0;height:min(100dvh,870px);padding:0;background:#f5f6fa;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+#shell #page,#shell main{flex:1;min-height:0;padding:26px 20px 22px;overflow-y:auto;scrollbar-width:none;overscroll-behavior:contain}
+#shell main{background:transparent}
+#shell #tabs{position:static;flex:none;padding:12px 12px max(14px,env(safe-area-inset-bottom));background:#ffffffef;border-top:1px solid #1215260d;box-shadow:none}
+#shell #tabs button{min-width:60px;color:#858994;font-size:11px}
+#shell #tabs svg{width:22px;height:22px;stroke-width:1.8}
+#shell [hidden]{display:none!important}
+#shell button{ -webkit-tap-highlight-color:transparent}
+#shell :is(h1,h2,h3){font-size:17px;font-weight:600;letter-spacing:0}
+#shell button:focus-visible{outline:2px solid #087afa;outline-offset:2px}
+#shell .card{padding:20px;border-radius:21px;margin:15px 0}
+#shell .card h3{font-size:17px;margin:3px auto 8px}
+#shell .card p{margin:8px 0}
+#shell main header{justify-content:center}
+#shell #tap{background:white;font-size:14px;font-weight:500;padding:10px 20px}
+#shell .back,#shell .returnLink{display:inline-flex;align-items:center;gap:6px;font-size:15px;color:#087afa;padding:0;min-height:32px;margin:0;white-space:nowrap}
+#shell .returnLink svg,#shell .back svg{width:10px;height:17px}
+#shell .bookInfo{margin-top:19px}
+#shell .bookInfo h1{font-size:17px}
+#shell .indexLine h2{font-size:16px}
+#shell .searchBar{background:#e9ebf1}
+#shell .filters{align-items:center}
+#totalBooks{margin-left:auto;font-size:13px;color:#777e8d;white-space:nowrap}
+#shell .sheetContent{display:block}
+#shell .quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.quick button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;aspect-ratio:1.26;background:white;border-radius:20px;color:#111319;font-weight:600;font-size:16px;line-height:1.3;min-height:76px;padding:8px 0}
+.quick svg,.lineIcon{width:26px;height:26px;color:#087aff}
+.resume{display:block;background:white;border-radius:21px;padding:18px 18px 15px;width:100%;text-align:left;color:#15161b;margin-top:16px}
+.resumeTop,.groupHeader,.deviceLine,.compactBar,.lessonFoot,.quizHead{display:flex;align-items:center;justify-content:space-between}
+.resumeTop b{display:block;font-size:17px;font-weight:600}
+.resumeTop .sub{margin-top:4px;color:#747986;font-size:13px}
+.playSmall{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#087afa;color:white}
+.previewStaff{display:block;margin:6px 0 0}
+.previewStaff svg{width:100%;height:clamp(88px,13svh,112px)}
+.groupHeader{margin:24px 2px 14px}
+#shell .groupHeader h2{font-size:16px;margin:0}
+.groupHeader button{display:flex;align-items:center;gap:5px;background:none;color:#087afa;font-size:14px;font-weight:400;padding:3px 0}
+.groupHeader svg,.chev{width:8px;height:14px;transform:rotate(180deg)}
+.homeBooks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.homeBooks .volume b{font-size:13px;font-weight:500;text-align:center;margin-bottom:0}
+.deviceLine{margin-top:22px;border-radius:17px;width:100%;background:white;padding:15px 16px;color:#20232b;font-size:14px;gap:10px}
+.deviceLine .lineIcon{width:22px;height:22px}
+.deviceLine .deviceHint{color:#777d88;margin-left:auto;font-size:13px}
+.deviceLine .chev,.menuItem .chev{color:#acb1ba}
+.compactBar{gap:8px;margin-bottom:12px}
+.compactBar .context{font-size:14px;color:#535866}
+.quizHead{margin-bottom:14px;color:#6d7380;font-size:14px}
+#shell #msg{text-align:center;font-size:14px;min-height:24px;color:#646b77;margin:15px 0}
+.quizHead+.card{margin-top:14px}
+.menuList{display:block;background:white;border-radius:21px;padding:0 17px}
+.menuItem{display:flex;align-items:center;text-align:left;gap:16px;padding:21px 0;color:#1a1b20;width:100%}
+.menuItem+.menuItem{border-top:1px solid #f0f0f3}
+.menuItem b{font-size:16px;font-weight:600}
+.menuItem .chev{margin-left:auto}
+.menuItem .sub{font-size:13px;color:#777e8b}
+#shell .lessonFoot{font-size:13px;color:#797e8b;margin-top:20px}
+.lessonFoot button{padding:8px 0}
+#shell .scoreNote{font-size:12px;text-align:center;margin:14px auto;color:#808694}
+.noteInfo{display:block;color:#5b616f;font-size:14px}
+.keyHint{font-size:13px;color:#7a8190;text-align:center;margin-top:8px}
+#shell .grid button{font-size:16px}
+#shell .messageCard{text-align:center;padding:30px 16px}
+#shell .messageCard h3{margin-bottom:12px}
+#shell .messageCard .lineIcon{margin:0 auto 15px;width:32px;height:32px}
+#shell .primary{font-size:15px;padding:13px}
+@media(max-width:500px){#shell,#shell.library{width:100vw;height:100dvh;border-radius:0}}
+@media(max-width:365px){#shell #page{padding-inline:15px}.quick button{font-size:15px;border-radius:16px}.homeBooks{gap:12px}.homeBooks .volume b{font-size:12px}.menuItem .sub{font-size:12px}.filters{gap:5px}.filters button{padding-inline:8px}}
+@media(max-height:760px){#shell #page{padding-top:17px;padding-bottom:16px}.groupHeader{margin:15px 1px 10px}.resume{padding:14px 16px 9px;margin-top:12px}.previewStaff svg{height:82px}.deviceLine{margin-top:15px;padding:12px 15px}.quick button{aspect-ratio:1.4}.homeBooks{gap:20px}#shell #tabs{padding-block:9px max(9px,env(safe-area-inset-bottom))}}
+#shell .shortcut{width:100%;min-width:0}
+@media(min-height:800px){#shell #page{padding-top:30px}.resume{margin-top:21px;padding-top:21px;padding-bottom:20px}.groupHeader{margin:28px 2px 17px}.deviceLine{margin-top:27px}}
+@media(max-height:610px){#shell #page{padding-block:12px}.quick button{min-height:70px;gap:5px}.previewStaff svg{height:70px}.groupHeader{margin:10px 0}.deviceLine{margin-top:12px;padding-block:10px}}
+</style>
+
+<style>
+#shell main:not([hidden]){display:flex;flex-direction:column;justify-content:space-between;padding:clamp(16px,3.8svh,34px) 20px clamp(18px,4svh,36px);gap:18px;background:linear-gradient(180deg,#f7f8fc,#f3f5fa)}
+.switches{display:grid;grid-template-columns:repeat(4,1fr);background:white;border-radius:21px;padding:12px 5px}
+.switches label,.controlRow button:not(#play){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;position:relative;color:#333843;font-weight:500;font-size:13px;height:auto;border:0;cursor:pointer}
+.switches label+label:before{content:'';width:1px;height:22px;background:#eeeef2;position:absolute;left:0}
+.switches select,.switches input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;border-radius:0}
+.switches :focus-within{outline:2px solid #087afa;border-radius:10px}
+.switches svg,.controlRow button:not(#play) svg,.elapsed svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.switches .accentIcon:has(:checked),#midiControl.connected span{color:#087afa}
+.metro{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;flex:1;min-height:205px}
+.rate,.controlRow{display:grid;grid-template-columns:1fr 2.6fr 1fr;width:100%;align-items:center;justify-items:center}
+.rate button{background:white;width:46px;height:46px;color:#147bf7;border-radius:50%;font:29px Arial;box-shadow:0 3px 14px #2d456009}
+#dial{touch-action:none;cursor:ns-resize;user-select:none;width:100%;text-align:center}
+#num{font:600 clamp(76px,min(27vw,14svh),111px)/1.08 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;letter-spacing:-.057em;color:#14161b;padding:0 .05em 0 0;font-variant-numeric:tabular-nums}
+.speedLabel{color:#7e8291;font-size:13px;letter-spacing:.8px;margin-top:6px}
+#dots{margin:clamp(20px,4.7svh,40px) 0 clamp(14px,2.6svh,24px);gap:12px}
+#dots i{height:10px;width:10px}#dots i:first-child{width:20px}
+.elapsed{position:relative;display:block;color:#515966;font-size:19px;font-variant-numeric:tabular-nums}
+#resetClock{position:absolute;left:100%;top:50%;transform:translateY(-50%);width:40px;height:40px;display:grid;place-items:center;color:#9399a6}
+.elapsed svg{width:16px;height:16px}
+.controlRow{grid-template-columns:repeat(3,1fr);margin-bottom:clamp(10px,4.3svh,42px)}
+#shell main .controlRow button:not(#play){background:none;color:#606675;font-weight:400;padding:0;font-size:12px;min-width:64px;height:55px}
+#shell #play{width:clamp(60px,9.5svh,80px);height:clamp(60px,9.5svh,80px);box-shadow:0 7px 18px #087afa28}
+#shell main .quick button{min-height:70px}
+#tabs .playing{position:relative}
+#tabs .playing:after{content:'';position:absolute;top:0;left:calc(50% + 13px);width:6px;height:6px;border-radius:50%;background:#087afa}
+#tabs .playing svg{color:#087afa}
+#shell .dates{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:6px}
+.dates button{display:grid;place-items:center;width:34px;height:34px;background:white;border-radius:50%}
+.dates button:disabled{color:#c9cdd5}
+.dates button svg{width:9px;height:17px}
+.dates label{position:relative;height:auto;font-size:16px;font-weight:600;gap:7px;color:#20232b}
+.dates input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0}
+.dates input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.dates label svg{width:17px;height:17px;stroke:#087afa;fill:none;stroke-width:1.8}
+.statsCard,.entries{display:block;background:white;border-radius:21px;padding:20px 16px}
+.statLine{display:flex;justify-content:space-around;text-align:center;align-items:center}
+.statLine>span{font-size:13px;flex:1;color:#777f90}
+.statLine>span+span{border-left:1px solid #eff0f4}
+.statLine b{display:block;font-size:26px;font-weight:600;color:#15191e;line-height:1.3;margin-bottom:5px;font-variant-numeric:tabular-nums}
+.statLine span:first-child b{color:#087afa}
+.statLine em{font-style:normal;font-size:13px;margin-left:2px;font-weight:500}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:22px 0 0}
+.bars button{display:flex;flex-direction:column;align-items:center;gap:8px;justify-content:flex-end;color:#727a8b;font-size:12px;padding:4px 0 0;min-width:0}
+.barArea{height:78px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;width:100%}
+.bars .column{width:47%;max-width:21px;background:#c1deff;border-radius:6px;min-height:3px}
+.bars .column.empty{background:#eceff4}
+.bars [aria-pressed=true] .column{background:#087afa}
+.bars [aria-pressed=true]{color:#087afa;font-weight:600}
+.dayDot{display:grid;place-items:center;width:28px;height:28px;font-size:13px;border-radius:50%}
+.bars [aria-pressed=true] .dayDot{background:#087afa;color:#fff}
+.bars button:disabled{opacity:.45;cursor:default}
+.entries{padding:0 16px}
+.entry{display:flex;align-items:center;gap:12px;padding:15px 0}
+.entry+.entry{border-top:1px solid #eff0f5}
+.entry .binding{width:35px;flex:none}
+.entry b{font-weight:600;font-size:14px}
+.entry .sub{margin-top:4px;font-size:12px}
+.entry .pct{margin-left:auto;font-weight:600;font-size:16px;color:#1778e9}
+.entry .typeIcon{display:grid;place-items:center;width:35px;height:44px;color:#087afa;border-radius:8px;background:#eff6ff}
+.entry .typeIcon svg{width:21px;height:21px}
+.recordOptions{display:flex;align-items:center;justify-content:space-between;margin:15px 1px}
+.recordOptions button{font-size:13px;padding:7px 0}
+.recordOptions span{font-size:12px;color:#737a87}
+.recordNote{font-size:12px;color:#777e8c;line-height:1.7;margin:13px 3px}
+.recordNote summary{cursor:pointer}
+.emptyRecords{display:block;color:#737b89;font-size:14px;text-align:center;padding:27px 0}
+.emptyRecords button{display:block;margin:12px auto 0;font-size:14px}
+.sampleFlag{display:flex;align-items:center;justify-content:space-between;background:#e6efff;border-radius:12px;color:#1860b4;font-size:13px;padding:10px 14px;margin-bottom:15px}
+.sampleFlag button{padding:0}
+#shell .statsTitle{display:flex;align-items:center;justify-content:space-between;margin:23px 2px 12px;font-size:16px}
+.statsTitle span{font-size:12px;color:#777e8c;font-weight:400}
+@media(max-height:650px){#shell main:not([hidden]){gap:10px;padding:14px 16px}.controlRow{margin-bottom:9px}#dots{margin:18px 0 13px}.metro{min-height:175px}.switches{padding:9px 4px}#shell main .quick button{min-height:64px;aspect-ratio:1.4}}
+@media(max-width:355px){.switches label{font-size:12px}.statLine b{font-size:22px}.entry{gap:8px}.entry b{font-size:13px}.entry .sub{font-size:11px}}
+</style>
+<body><div id="shell" style="display:block"><div id="page" style="border-radius:0;background:transparent"></div><aside id="tabs" style="pointer-events:auto;top:auto"></aside></div>
+<script>
+const shell=document.querySelector('#shell'),main=document.querySelector('main'),page=document.querySelector('#page'),tabs=document.querySelector('#tabs')
+shell.insertBefore(main,tabs)
+const data={"11:3": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:4": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:5": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:6": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:7": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:8": [72, 76, 72, 76, 79, 72, 72, 72, 74, 74, 74, 74], "11:9": [72, 67, 67, 76, 74, 72, 74, 67, 67, 79, 67, 67], "11:11": [72, 76, 72, 76, 74, 72, 74, 76, 76, 74, 72, 76], "11:12": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "13:1": [72, 64, 74, 76, 72, 64, 74, 76, 72, 76, 79, 77], "13:2": [79, 84, 83, 81, 79, 79, 79, 60, 83, 67, 83, 62], "13:3": [67, 71, 74, 74, 74, 59, 71, 62, 69, 71, 72, 69], "13:4": [84, 86, 88, 67, 84, 86, 88, 67, 89, 89, 91, 89], "13:5": [67, 72, 76, 79, 77, 74, 77, 74, 71, 71, 74, 77], "13:6": [67, 71, 74, 79, 74, 57, 59, 60, 72, 81, 72, 81], "13:7": [84, 86, 88, 89, 91, 91, 89, 86, 89, 86, 84, 84], "13:8": [79, 64, 79, 64, 79, 67, 79, 79, 64, 79, 64, 79], "13:9": [72, 76, 79, 76, 72, 76, 79, 76, 77, 74, 77, 74], "13:10": [84, 84, 79, 79, 83, 83, 84, 84, 84, 79, 79, 83]},books=['拜厄 · Op. 101','车尔尼 · Op. 599'],titles=['识谱练习','音程练习','乐理练习'],paths=['M3 11L12 3L21 11V21H15V14H9V21H3Z','M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M3 20V11H7V20ZM10 20V4H14V20ZM17 20V8H21V20Z','M3 21L8 3H16L21 21ZM12 17L21 5M7 17H17']
+let book=0,id='11:3',pos=0,q=0,sim=false,mode=0
+function show(i,html=''){
+ practiceStats.pause()
+ const target=html.includes('class="compactBar"')?id:html.includes('class="quizHead"')?'q'+mode:''
+ if(activity!==target){leaveSession();if(target)begin(target)}
+ shell.classList.toggle('library',html.includes('class="searchBar"')||html.includes('class="bookInfo"'));page.scrollTop=0
+ page.classList.toggle("dailyPage",i===2)
+ main.hidden=i!==0||!!html;page.hidden=!main.hidden;page.innerHTML=html
+ tabs.innerHTML=['首页','教材','练习','记录'].map((x,j)=>`<button class="${j===0&&run?'playing ':''}${i===j?'active':''}" onclick="go(${j})"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="${j===2?'M9 18V5l12-3v13M9 18a3.5 2.8 0 1 1-7 0a3.5 2.8 0 1 1 7 0M21 15a3.5 2.8 0 1 1-7 0a3.5 2.8 0 1 1 7 0':paths[j===3?2:j]}"/></svg>${x}</button>`).join('')
+ window.scrollTo(0,0)
+}
+const glyphs=[
+ '<path d="M8 18V5.4l13-3V15"/><ellipse cx="5.1" cy="18.3" rx="3.1" ry="2.7"/><ellipse cx="18" cy="15.2" rx="3.1" ry="2.7"/>',
+ '<circle cx="4.7" cy="18" r="3"/><circle cx="19.3" cy="6" r="3"/><path d="M7 16L17 8"/>',
+ '<path d="M5 19a2.7 2.7 0 012.7-2.7H20V2.5H7.7A2.7 2.7 0 005 5.2V19a2.7 2.7 0 002.7 2.7H20M18 16.3v5.4"/>',
+ '<rect x="1.5" y="4.6" width="21" height="14.8" rx="2.4"/><path d="M6.7 5v14M12 5v14M17.3 5v14"/><path stroke-width="3" d="M6.7 6v6M17.3 6v6"/>'
+]
+const uiIcon=i=>`<svg class="lineIcon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">${glyphs[i]}</svg>`
+const chevron='<svg class="chev" viewBox="0 0 12 22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M10 2L2 11L10 20"/></svg>'
+const back=(i,s)=>`<button class="back" onclick="go(${i})">${arrowIcon}${s}</button>`
+function home(){
+ show(0)
+ main.scrollTop=0
+
+
+
+}
+function go(i){
+ if(i===0)home()
+ if(i===1)shelf()
+ if(i===2)drill.enter()
+ if(i===3)records()
+}
+
+const names='C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' '),nameOf=n=>names[n%12]+(Math.floor(n/12)-1)
+function staff(ns,active=-1){
+let s='<svg viewBox="0 -35 320 189">'+[50,62,74,86,98].map(y=>`<path d="M0 ${y}H320" stroke="#a1a6ae"/>`).join('')+'<text x="3" y="98" font-size="64" font-family="Segoe UI Symbol,serif">𝄞</text>'
+ns.forEach((n,j)=>{let x=45+(j+.5)*270/ns.length,y=110-6*(7*(Math.floor(n/12)-5)+[0,0,1,1,2,3,3,4,4,5,5,6][n%12]),c=j===active?'#007aff':j<active?'#15ab72':'#212630'
+if(j===active)s+=`<rect x="${x-18}" y="5" width="36" height="135" rx="12" fill="#087afa12"/>`
+for(let l=38;l>=y;l-=12)s+=`<path d="M${x-13} ${l}h26" stroke="black"/>`
+for(let l=110;l<=y;l+=12)s+=`<path d="M${x-13} ${l}h26" stroke="black"/>`
+s+=`<g fill="${c}"><ellipse cx="${x}" cy="${y}" rx="8" ry="5.6" transform="rotate(-20 ${x} ${y})"/><path d="M${x+(y<74?-7:7)} ${y}v${y<74?32:-32}" stroke="${c}" stroke-width="2"/>${names[n%12].length>1?'<text x="'+(x-21)+'" y="'+(y+6)+'">♯</text>':''}</g>`});return s+'</svg>'}
+function keys(n){let base=n-n%12;return '<span class="keys">'+[0,2,4,5,7,9,11].map((d,i)=>`<button onclick="answer(${base+d})">${nameOf(base+d)}</button>`+([2,6].includes(i)?'':`<button aria-label="${nameOf(base+d+1)}" class="black" style="left:${(i+1)*100/7-4.5}%" onclick="answer(${base+d+1})"></button>`)).join('')+'</span>'}
+let expected
+function lesson(){
+ if(fullScores[id]){location.hash='practice/'+id;reader.open();return}
+
+ mode=-1;let ns=data[id];expected=ns[pos]
+ show(1,`<span class="compactBar"><button class="back" onclick="backToBook()">${arrowIcon}曲目目录</button><span class="context">${books[book]} · 第 ${id.split(':')[1]} 条</span></span>
+ <div class="card center">${staff(ns.slice(pos<6?0:6,pos<6?6:12),pos%6)}<span class="noteInfo">第 ${pos+1} / 12 音　·　${nameOf(expected)}</span><progress value="${pos}" max="12"></progress></div>
+ <p id="msg">请弹蓝色音符</p>${keys(expected)}
+ <span class="lessonFoot">屏幕键盘<button onclick="pos=0;lesson()">重新练习</button></span>
+ <p class="scoreNote">最高音摘练 · 只判断音高，音符间距不代表时值</p>`)
+}
+const questions=[['四分音符在 4/4 拍中占几拍？','1 拍','2 拍','4 拍'],['G 大调的调号是什么？','升 F','降 B','升 C'],['C 大三和弦由哪些音组成？','C E G','C E♭ G','C F A'],['一个八度包含几个半音？','12','7','8']]
+function answer(v){
+ if(mode>=0){drill.choice(v);return}
+ logAnswer(v===expected)
+ if(v!==expected){msg.style.color='#d94a37';msg.textContent='弹了 '+nameOf(v)+'，再试一次';return}
+ if(++pos===12){pos=0;show(1,'<div class="card messageCard"><h3>练习完成</h3><button class="primary" onclick="backToBook()">返回选择</button></div>');return}
+ lesson();msg.style.color='#008860';msg.textContent='✓ 正确，继续'
+}
+function exerciseChoices(m){
+ return '<span class="quick" role="group" aria-label="练习类型">'+['识谱','音程','乐理'].map((label,i)=>`<button class="shortcut" aria-pressed="${i===m}" onclick="drill.tab(${i})">${uiIcon(i)}${label}</button>`).join('')+'</span>'
+}
+const practiceStats=(()=>{
+ const key='piano.insights.1'
+ let rows={},timerStart=0,active=null
+ try{rows=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
+ function pause(){
+  if(active&&timerStart){active.spent=(active.spent||0)+Math.min(90000,Math.max(0,performance.now()-timerStart))}
+  active=null;timerStart=0
+ }
+ function start(g){pause();if(g&&!g.graded&&g.items[g.i]&&!document.hidden){active=g;timerStart=performance.now()}}
+ function topic(x){
+  if(x.type==='step')return x.d===1?'半音上下行':'全音上下行'
+  if(x.type==='read')return x.bass?'低音谱表':'高音谱表'
+  return x.type==='chord'?'大三和弦':x.type==='interval'?'谱面音程':x.type==='scale'?x.key+' 大调音阶':x.type==='degree'?'调号与音级':'基础乐理'
+ }
+ function add(x,g,good){
+  pause()
+  const day=rows[dayKey()]??={},tag=topic(x)
+  const row=day[tag]??={n:0,solo:0,help:0,elapsed:0,correct:0}
+  row.n++;row.solo+=Number(good&&!g.assist);row.help+=Number(!!g.assist);row.correct+=Number(good)
+  row.elapsed+=Math.round(g.spent||0)
+  try{localStorage.setItem(key,JSON.stringify(rows))}catch{saved=false}
+ }
+ function html(date){
+  const data=Object.entries(rows[date]||{})
+  if(!data.length)return ''
+  const total=f=>data.reduce((n,[k,r])=>n+r[f],0),n=total('n')
+  const seconds=(v,c)=>v/c<1000?'不足 1 秒':(v/c/1000).toFixed(1)+' 秒'
+  return `<h2 class="statsTitle">答题分析<span>共 ${n} 题</span></h2><span class="analysisPanel">
+  <span class="metricStrip"><span>独立正确率<b>${pct(total('solo'),n)}</b></span><span>平均用时<b>${seconds(total('elapsed'),n)}</b></span><span>提示使用率<b>${pct(total('help'),n)}</b></span></span>
+  <span class="topicGrid colHead"><span>知识点</span><span>独立答对</span><span>正确率</span><span>均时</span></span>
+  ${data.sort((a,b)=>a[1].solo/a[1].n-b[1].solo/b[1].n).map(([tag,r])=>`<span class="topicGrid"><span>${tag.replace(/[<>&]/g,'')}</span><span>${r.solo}/${r.n}</span><span>${pct(r.correct,r.n)}</span><span>${seconds(r.elapsed,r.n)}</span></span>`).join('')}
+  <details class="recordNote"><summary>统计说明</summary>独立正确率为未使用提示且一次答对的题数占比。正确率包含提示后答对的题。平均用时只计本页作答时间，切出页面即暂停，连续无操作的每段最多计 90 秒。只统计新版练习页已提交的题目。</details></span>`
+ }
+ return {pause,start,add,html}
+})()
+
+const drill=(()=>{
+ const KEY='piano.drills.2',letters='CDEFGAB',nat=[0,2,4,5,7,9,11],groups=['大字二组','大字一组','大字组','小字组','小字一组','小字二组','小字三组','小字四组','小字五组'],suffix=['₂','₁','','','¹','²','³','⁴','⁵'],acc=['♭','','♯']
+ const sign=a=>acc[a+1], midi=p=>12*(p.o+1)+nat[p.l]+p.a
+ const label=p=>sign(p.a)+(p.o<3?letters[p.l]:letters[p.l].toLowerCase())+suffix[p.o]
+ const pitchClass=p=>sign(p.a)+letters[p.l]
+ const degree=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ']
+ const random=a=>a[Math.floor(Math.random()*a.length)]
+ function shuffle(list){let a=list.slice();for(let j=a.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[a[k],a[j]]=[a[j],a[k]]}return a}
+ const pickTone=(n,flats=false)=>{let o=Math.floor(n/12)-1,r=n%12,l=nat.indexOf(r);return l>=0?{o,l,a:0}:{o,l:nat.indexOf(r+(flats?1:-1)),a:flats?-1:1}}
+ function scale(key){
+  const k=letters.indexOf(key)
+  return [0,2,4,5,7,9,11,12].map((v,i)=>{let l=(k+i)%7;return {l,a:nat[k]+v-nat[l]-12*Math.floor((k+i)/7)}})
+ }
+ const pool=[]
+ for(let o=0;o<=7;o++)for(let l=0;l<7;l++)for(let a=-1;a<=1;a++){
+  let p={o,l,a},n=midi(p)
+  if(n>=23&&n<=106&&o<=6&&(o>0||l>=5))pool.push(p)
+ }
+ function steps(){
+  let used=new Set(),out=[]
+  for(let d of [1,2]){
+   for(let i=0;i<6;i++){
+    const candidates=pool.filter(p=>!used.has(midi(p))&&[
+     p.o<3&&p.l===6&&p.a===0,
+     p.o===1&&p.a!==0,
+     [2,3].includes(p.o)&&[2,3].includes(p.l)&&p.a===0,
+     p.o===3&&p.a!==0,
+     p.o===4&&[0,6].includes(p.l),
+     p.o===5&&p.a!==0
+    ][i])
+    const p=random(candidates);used.add(midi(p));out.push({m:1,type:'step',p,d})
+   }
+  }
+  return shuffle(out)
+ }
+ function reading(){
+  return shuffle([0,1].flatMap(bass=>{
+   let indexes=[...shuffle([0,2,4,6,8]).slice(0,3),...shuffle([1,3,5,7]).slice(0,2),random([-2,-1,9,10])]
+   return indexes.map(j=>{let z=(bass?18:30)+j;return {m:0,type:'read',bass,j,n:12*(Math.floor(z/7)+1)+nat[z%7]}})
+  }))
+ }
+ function majors(){
+  const [a,b]=shuffle(['G','F'])
+  return [{m:2,type:'scale',key:a,slots:[1,2,3,4,5,6]},{m:2,type:'scale',key:b,slots:[b==='F'?3:6,...shuffle([1,2,3,4,5,6].filter(n=>n!==(b==='F'?3:6))).slice(0,3)].sort()},{m:2,type:'degree',key:random(['G','F','C'])}]
+ }
+ function intervals(){
+  const kinds={3:'小三度',4:'大三度',5:'纯四度',7:'纯五度'},list=[]
+  for(let i=0;i<10;i++)for(let k of [2,3,4]){
+   const note=j=>60+nat[j%7]+12*Math.floor(j/7),n=note(i),n2=note(i+k),d=n2-n
+   if(kinds[d]&&n2<=81)list.push({m:1,type:'interval',n,n2,d,correct:kinds[d],opts:shuffle(Object.values(kinds))})
+  }
+  return shuffle(list).slice(0,8)
+ }
+ function extraTheory(){
+  const list=questions.map(([correctQ,right,...rest],i)=>({m:2,type:'choice',text:correctQ,correct:right,opts:shuffle([right,...rest]),why:['四分音符为一拍，每小节四拍。','G 大调只有 F 升高半音。','从 C 起叠加一个大三度和一个小三度。','十二平均律把八度分成 12 个半音。'][i]}))
+  return shuffle(list.concat([60,65,67].map(n=>({m:2,type:'chord',n})),majors(),['C','F','G'].map(key=>({m:2,type:'scale',key,slots:[random([1,2,3]),random([4,5,6])]}))))
+ }
+ const group=(items)=>({items,i:0,hits:0,rounds:0,stars:0,values:[],slot:0,graded:false})
+ let state,which=1,kind='daily',slotOct=4,alter=0,saveFail=false
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{saveFail=true}}
+ function load(){
+  if(!state){try{state=JSON.parse(localStorage.getItem(KEY))}catch{}}
+  if(state?.date!==dayKey()){
+   kind='daily'
+   state={date:dayKey(),review:state?.review||{},daily:[group(reading()),group(steps()),group(majors())],extras:{}}
+   save()
+  }
+ }
+ const ident=x=>JSON.stringify({...x,opts:undefined})
+ const due=()=>Object.values(state.review).filter(r=>r.due<=dayKey()).sort((a,b)=>a.due.localeCompare(b.due)||b.weight-a.weight)
+ const current=()=>kind==='daily'?state.daily[which]:kind==='more'?state.extras[which]:state.recap
+ const currentQ=()=>current()?.items[current().i]
+ function extra(m){return group(m===0?reading():m===1?shuffle([...steps(),...intervals()]):extraTheory())}
+ function resetPad(){const x=currentQ();slotOct=x?.p?.o??4;alter=0}
+ function tab(m){
+  load();which=m;kind='daily';resetPad();draw()
+ }
+ function enter(){load();if(!current())kind='daily';resetPad();draw()}
+ function setKind(k){
+  load();kind=k
+  if(k==='more'&&!state.extras[which])state.extras[which]=extra(which)
+  if(k==='review'){
+   if(!state.recap||state.recap.i===state.recap.items.length)state.recap=group(due().slice(0,12).map(r=>r.x))
+  }
+  save();resetPad();draw()
+ }
+ function customStaff(x){
+  const bass=x.bass,y=98-x.j*6
+  let clef=bass?'<g fill="#20232b"><path d="M6 105Q36 84 32 67C29 50 8 54 7 69C3 48 37 45 40 66Q44 88 6 105"/><circle cx="12" cy="63" r="6"/><circle cx="47" cy="56" r="2.6"/><circle cx="47" cy="68" r="2.6"/></g>':'<g transform="translate(26 86) scale(1.14)" fill="#20232b"><path fill-rule="evenodd" d="M2 9C-13 10 -20 -3 -13 -15C-9 -22 -1 -27 4 -34C8 -39 10 -44 8 -48C2 -46 -1 -38 0 -30L7 10C10 26 3 30 -5 27C-11 25 -12 16 -6 15A4.4 4.4 0 1 1 -6 24C-1 29 7 25 5 11L-2 -28C-5 -43 1 -52 7 -55C17 -43 11 -28 1 -20C-8 -12 -15 -6 -11 2C-7 10 8 11 10 1C12 -10 -3 -11 -4 -2Q-4.5 2 -1 4Q-9 2 -7 -6C-4 -17 13 -15 14 -3C15 4 9 9 2 9Z"/></g>'
+  return '<svg viewBox="0 10 320 123">'+[50,62,74,86,98].map(h=>'<path stroke="#818894" d="M0 '+h+'H320"/>').join('')+clef+(x.j===-2||x.j===10?'<path d="M166 '+y+'h28" stroke="#181a20" stroke-width="1.7"/>':'')+'<ellipse cx="180" cy="'+y+'" rx="8" ry="5.5" fill="#171a20" transform="rotate(-20 180 '+y+')"/><path d="M'+(y<=74?173:187)+' '+y+'v'+(y<=74?33:-33)+'" stroke="#171a20" stroke-width="2"/></svg>'
+ }
+ function solution(x){
+  if(x.type==='chord')return [x.n,x.n+4,x.n+7]
+  if(x.type==='step')return [midi(x.p)-x.d,midi(x.p)+x.d]
+  if(x.type==='read')return [x.n]
+  if(x.type==='scale')return x.slots.map(i=>pitchClass(scale(x.key)[i]))
+  if(x.type==='degree'){let s=scale(x.key);return [x.key==='C'?'无':x.key==='F'?'♭B':'♯F',pitchClass(s[2]),pitchClass(s[6])]}
+  return [x.correct]
+ }
+ function display(v,x){
+  if(v==null)return '—'
+  if(x.type==='step')return typeof v==='object'?label(v):label(pickTone(v,x.p.a<0))
+  if(x.type==='read'||x.type==='chord')return nameOf(v)
+  return v
+ }
+ function valid(x,v,i){return v!=null&&(x.type==='step'?midi(v):v)===solution(x)[i]}
+ function feedback(x){
+  const g=current(),s=solution(x),ans=s.map(a=>display(a,x)),result=g.lastOK
+  let why=''
+  if(x.type==='step'){
+   const n=midi(x.p),isCross=s.some(v=>Math.floor(v/12)!==Math.floor(n/12)),alt=label(pickTone(n,x.p.a<0))
+   why=(alt!==label(x.p)?label(x.p)+' 与 '+alt+' 同音。':'')+'上下各走 '+x.d+' 个半音。'+(isCross?'跨过 B / C 时要换音组。':'')
+   if(!result){
+    let offsets=g.values.map((p,i)=>midi(p)-s[i])
+    const wrongGroup=offsets.map((d,i)=>d&&d%12===0?['下方','上方'][i]+'音差了 '+Math.abs(d/12)+' 个八度。':'').join('')
+    if(wrongGroup)why=wrongGroup+why
+    else if(midi(g.values[0])===s[1]&&midi(g.values[1])===s[0])why='上下行填反了。'+why
+   }
+  }else if(x.type==='read'){
+   const j=x.j
+   why=(x.bass?'低音谱表':'高音谱表')+'的'+(j===-2?'下加一线':j===-1?'下加一间':j===9?'上加一间':j===10?'上加一线':'第 '+(Math.floor(j/2)+1)+(j%2?' 间':' 线'))+'是 '+nameOf(x.n)+'（'+label(pickTone(x.n))+'）。'
+  }else if(x.type==='interval')why='从起音到终音，相距 '+x.d+' 个半音，按谱面字母距离判断为'+x.correct+'。'
+  else if(x.type==='chord')why='从根音起，上方 4 个半音是三音，上方 7 个半音是五音。'
+  else if(x.type==='choice')why=x.why
+  else why=x.key+' 大调'+(x.key==='G'?'要把 F 写成 ♯F，不能用 ♭G 替代。':x.key==='F'?'要把 B 写成 ♭B，不能用 ♯A 替代。':'没有升降号。')+'大调各级的字母要依次排列。'
+  if(result&&x.type==='step'&&g.values.some((p,i)=>label(p)!==ans[i]))why='你写的是等音，音高正确。'+why
+  const detail=x.type==='chord'?ans.join(' + '):x.type==='step'?'下方 '+ans[0]+'　上方 '+ans[1]:x.type==='scale'?scale(x.key).map(pitchClass).join(' · '):x.type==='degree'?'调号 '+ans[0]+'　Ⅲ '+ans[1]+'　Ⅶ '+ans[2]:ans[0]
+  return `<span class="explain ${result?'yes':'no'}"><b>${result?(g.assist?'提示后答对':'独立答对'):'再看一下'}　${detail}</b><span>${why}</span>${!result&&['step','read','chord','interval'].includes(x.type)?keyboardMini(x.type==='step'?[...s,midi(x.p)]:x.type==='interval'?[x.n,x.n2]:s):''}${(!result||g.stars||g.assist)&&state.review[ident(x)]?'<span>已加入复习 · '+state.review[ident(x)].due.slice(5)+'</span>':''}</span><button class="action" onclick="drill.next()">${g.i===g.items.length-1?'查看结果':'下一题'}</button>`
+ }
+ function slot(i,x){
+  const g=current(),v=g.values[i]
+  return `<button class="fillSlot ${g.graded?(valid(x,v,i)?'right':'wrong'):g.slot===i?'focusSlot':''}" ${g.graded?'disabled':''} onclick="drill.focus(${i})">${display(v,x)}</button>`
+ }
+ function assistOptions(x,i){
+  const s=solution(x)[i]
+  if(x.type==='step'){
+   const all=shuffle([s-1,s+1,s-2,s+2,s+12,s-12].filter(n=>n>=21&&n<=108&&n!==midi(x.p)))
+   return shuffle([s,...all.slice(0,3)]).map(v=>pickTone(v,x.p.a<0))
+  }
+  if(x.type==='read'){
+   let near=[...page.querySelectorAll('.keys button:not(.black)')].map(el=>Number(el.getAttribute('onclick').match(/\d+/)[0])).filter(n=>n!==s)
+   return shuffle([s,...shuffle(near).slice(0,3)])
+  }
+  if(x.type==='degree'&&i===0)return shuffle(['♯F','♭B','无','♯C'])
+  if(x.type==='interval')return x.opts.slice()
+  const choices=shuffle([...letters,'♯F','♭B','♯C','♭E'].filter(v=>v!==s))
+  return shuffle([s,...choices.slice(0,3)])
+ }
+ function keyboardMini(arr){
+  const ns=arr.slice().sort((a,b)=>a-b)
+  const white=n=>nat.includes(n%12)
+  let lo=ns[0]-2,hi=ns[ns.length-1]+2
+  while(!white(lo))lo--;while(!white(hi))hi++
+  const w=Array.from({length:hi-lo+1},(_,i)=>i+lo).filter(white)
+  const size=100/w.length
+  return '<span class="pianoMap">'+w.map((n,i)=>{
+   const cell=(p,black)=>`<span class="${black?'ebony':''} ${ns.includes(p)?'markKey':''}" style="${black?'left:'+((i+1)*size-size*.30)+'%;width:'+size*.60+'%':''}">${ns.includes(p)?nameOf(p):''}</span>`
+   return cell(n,false)+(w[i+1]===n+2?cell(n+1,true):'')
+  }).join('')+'</span>'
+ }
+ function showAssist(){
+  const g=current(),x=currentQ()
+  if(!x||g.graded)return
+  g.assist=true;g.candidates??={}
+  g.candidates[g.slot]??=assistOptions(x,g.slot)
+  save();draw()
+ }
+ function hintPanel(x){
+  const g=current()
+  if(g.graded)return ''
+  const opts=g.candidates?.[g.slot]
+  const title= x.type==='step'?(g.slot===0?'下方音':'上方音'):x.type==='scale'?degree[x.slots[g.slot]]+' 级':x.type==='degree'?['调号','Ⅲ 级','Ⅶ 级'][g.slot]:''
+  if(!opts)return '<button class="hintBtn" onclick="drill.hint()">提示'+(title?' · '+title:'')+'</button>'
+  let body=''
+  if(x.type==='chord')body='从根音向上数 4 个半音找到三音，再向上数 3 个半音找到五音。'
+  else if(x.type==='choice')body=['拍号下方的 4 代表四分音符为一拍。','从 G 起按大调音阶排列，检查第七级。','大三和弦的相邻音程依次是大三度和小三度。','从 C 数到上方的 C，数相邻琴键之间的距离。'][questions.findIndex(t=>t[0]===x.text)]||'试着在琴键上推导。'
+  else if(x.type==='interval')body='先连起音和终音一起数音名字母，再数半音。两音相距 '+x.d+' 个半音。'
+  else if(x.type==='degree'&&g.slot===0)body='大调的第 Ⅲ 到 Ⅳ 级、Ⅶ 到 Ⅰ 级相隔半音。'
+  else body=(title?title+' · ':'')+'试着从四个音中选出答案'+`<span class="fourPicks">${opts.map((v,i)=>`<button onclick="drill.pickHint(${i})">${display(v,x)}</button>`).join('')}</span>`
+  return '<span class="hintPanel">'+body+'</span>'
+ }
+ function pickHint(i){
+  const g=current(),x=currentQ(),v=g.candidates?.[g.slot]?.[i]
+  if(v==null||g.graded)return
+  if(x.type==='read')choice(v);else setValue(v)
+ }
+ function chordKeys(x){
+  const g=current(),white=[60,62,64,65,67,69,71,72,74]
+  return '<span class="chordKeys">'+white.map((n,j)=>`<button aria-pressed="${g.values.includes(n)}" onclick="drill.toggleChord(${n})">${nameOf(n)}</button>${white[j+1]===n+2?`<button class="blackKey" aria-label="${nameOf(n+1)}" aria-pressed="${g.values.includes(n+1)}" style="left:${(j+1)*100/9-3.1}%" onclick="drill.toggleChord(${n+1})"></button>`:''}`).join('')+'</span><button class="action" onclick="drill.submit()" '+(g.values.length===3?'':'disabled')+'>提交答案</button>'
+ }
+ function toggleChord(n){
+  const g=current()
+  if(g.graded)return
+  if(g.values.includes(n))g.values=g.values.filter(v=>v!==n)
+  else if(g.values.length<3)g.values.push(n)
+  g.values.sort((a,b)=>a-b);save();draw()
+ }
+ function resumeTimer(){if(page.classList.contains('dailyPage')&&!reader.visible&&state)practiceStats.start(current())}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){practiceStats.pause();if(state)save()}else resumeTimer()})
+ window.addEventListener('pagehide',()=>{practiceStats.pause();if(state)save()})
+
+ function inputPad(x){
+  const g=current(),isStep=x.type==='step',isSig=x.type==='degree'&&g.slot===0
+  const full=solution(x).every((_,i)=>g.values[i]!=null)
+  let edit=isSig?'<span class="sigPad">'+['无','♯F','♭B','♯C'].map(v=>`<button onclick="drill.setValue('${v}')">${v}</button>`).join('')+'</span>':`<span class="noteEdit">${isStep?`<select aria-label="音组" onchange="drill.oct(+this.value)">${groups.map((v,i)=>`<option value="${i}" ${i===slotOct?'selected':''}>${v} · ${label({l:i?0:5,o:i,a:0})}</option>`).join('')}</select>`:''}<span class="alters">${[-1,0,1].map(a=>`<button aria-pressed="${a===alter}" onclick="drill.acc(${a})">${sign(a)||'♮'}</button>`).join('')}</span></span>
+  <span class="notePad">${[0,1,2,3,4,5,6].map(l=>`<button ${isStep&&((slotOct===0&&l<5)||(slotOct===8&&l>0))?'disabled':''} onclick="drill.note(${l})">${isStep?label({o:slotOct,l,a:alter}):pitchClass({l,a:alter})}</button>`).join('')}</span>`
+  return edit+`<button class="action" ${full?'':'disabled'} onclick="drill.submit()">提交答案</button>`
+ }
+ function content(x){
+  const g=current()
+  let prompt='',visual='',controls=''
+  if(x.type==='step'){
+   prompt='下方和上方各一个'+(x.d===1?'半音':'全音')
+   visual=`<span class="stepRow"><span>下方音${slot(0,x)}</span><span>已知音<b>${label(x.p)}</b></span><span>上方音${slot(1,x)}</span></span>`
+  }else if(x.type==='scale'){
+   prompt='补全 '+x.key+' 自然大调'
+   visual='<span class="scaleRow">'+scale(x.key).map((p,i)=>`<span>${degree[i]}${x.slots.includes(i)?slot(x.slots.indexOf(i),x):'<b>'+pitchClass(p)+'</b>'}</span>`).join('')+'</span>'
+  }else if(x.type==='degree'){
+   prompt=x.key+' 大调的调号和音级'
+   visual='<span class="stepRow">'+['调号','Ⅲ 级','Ⅶ 级'].map((a,i)=>'<span>'+a+slot(i,x)+'</span>').join('')+'</span>'
+  }else if(x.type==='chord'){
+   prompt='以 '+nameOf(x.n)+' 为根音，弹出大三和弦'
+   visual='<span class="chordLabel">'+(g.values.length?g.values.map(nameOf).join(' + '):'选三个琴键，再次点击可取消')+'</span>'
+   controls=chordKeys(x)
+  }else if(x.type==='read'){
+   prompt=(x.bass?'低音':'高音')+'谱表 · 请弹出这个音'
+   visual=customStaff(x)
+   const start=x.bass?(x.n<48?40:48):(x.n<72?60:69)
+   const whites=Array.from({length:18},(_,i)=>i+start).filter(n=>nat.includes(n%12)).slice(0,8)
+   controls='<span class="keys">'+whites.map((n,i)=>`<button onclick="answer(${n})">${nameOf(n)}</button>${whites[i+1]-n===2?`<button class="black" aria-label="${nameOf(n+1)}" style="left:${(i+1)*12.5-3.8}%;width:7.6%" onclick="answer(${n+1})"></button>`:''}`).join('')+'</span>'
+  }else{
+   prompt=x.text||'两个音相隔什么音程？'
+   visual=x.type==='interval'?staff([x.n,x.n2]).replace('0 -35 320 189','0 -2 320 137'):''
+   controls='<span class="grid">'+x.opts.map((opt,i)=>`<button onclick="drill.choice(${i})">${opt}</button>`).join('')+'</span>'
+  }
+  if(g.graded&&['read','interval','choice'].includes(x.type))visual+='<span class="yourAnswer">你的答案　'+display(g.values[0],x)+'</span>'
+  return `<span class="exerciseBody"><span class="askBox"><b>${prompt}</b>${visual}</span><span class="response">${g.graded?feedback(x):(controls||inputPad(x))+hintPanel(x)}</span></span>`
+ }
+ function draw(){
+  const g=current(),x=currentQ(),m=x?.m??which
+  mode=m
+  const total=state.daily.reduce((n,z)=>n+z.i+Number(z.graded),0)
+  const top=exerciseChoices(m)+`<span class="dailyNav">${[['daily','今日 '+total+'/27'],['more','加练'],['review','复习 '+due().length]].map(([k,v])=>`<button aria-pressed="${k===kind}" onclick="drill.kind('${k}')">${v}</button>`).join('')}</span>`
+  const help='<details class="studyTips"><summary>出题规则与星标</summary>每日 12 道识谱、12 道半音或全音、3 道自然大调。识谱直接点琴键。音程填空先选音组，再选升降号和音名，按实际音高判分。大调按拼写判分。每题提交一次，全部填对才算正确。★ 表示需要推导，★★ 表示反复思考。错题、提示题或星标题明天复习，独立答对后隔 3 天、7 天再练。提示会标记整题，不计入独立答对。加练含谱面音程、和弦与基础乐理。升降号放在音名前，例如 ♯f¹。中央 C 写作 c¹（C4）。</details>'
+  let body
+  if(!x){
+   const count=g.items.length,upcoming=Object.values(state.review).map(a=>a.due).sort()[0]
+   const nextModule=state.daily.findIndex(z=>z.i<z.items.length)
+   body=`<span class="summaryBox"><b>${count?'答对 '+g.hits+' / '+count+' 题':upcoming?'最近一次复习在 '+upcoming:'今天没有到期的错题或星标题'}</b>${kind==='daily'&&nextModule!==-1?`<button class="action" onclick="drill.tab(${nextModule})">继续${titles[nextModule]}</button>`:''}${kind==='review'&&due().length?'<button class="action" onclick="drill.kind(\'review\')">继续复习</button>':''}<button class="action" onclick="drill.again()">再练一组${['识谱','音程','乐理'][which]}</button></span>`
+  }else{
+   body=`<span class="quizHead"><span>第 ${g.i+1} / ${g.items.length} 题</span><span class="drillSteps"><span style="width:${100*(g.i+Number(g.graded))/g.items.length}%"></span></span><button class="star" aria-label="标记难度" ${g.graded?'disabled':''} onclick="drill.star()">${['☆☆','★☆','★★'][g.stars]}</button></span>${content(x)}`
+  }
+  show(2,top+'<span class="exerciseBlock">'+body+help+(saveFail?'<p>本次进度暂时无法保存</p>':'')+'</span>')
+  practiceStats.start(g)
+ }
+ function focus(i){const g=current();g.slot=i;alter=0;const v=g.values[i];if(currentQ()?.type==='step')slotOct=v?.o??currentQ().p.o;draw()}
+ function setValue(v){
+  const g=current(),x=currentQ()
+  if(!x||g.graded)return
+  g.values[g.slot]=v
+  const nxt=solution(x).findIndex((_,i)=>g.values[i]==null)
+  save();focus(nxt<0?g.slot:nxt)
+ }
+ function choice(i){
+  const g=current(),x=currentQ()
+  if(g.graded||!x)return
+  g.values=[x.type==='read'?i:x.opts[i]];submit()
+ }
+ function submit(){
+  const g=current(),x=currentQ()
+  if(g.graded||!x||!solution(x).every((_,i)=>g.values[i]!=null))return
+  const good=solution(x).every((_,i)=>valid(x,g.values[i],i))
+  practiceStats.add(x,g,good);logAnswer(good);g.graded=true;g.lastOK=good;g.hits+=Number(good)
+  const id=ident(x),r=state.review[id]
+  if(!good||g.stars||g.assist)state.review[id]={x,stage:0,weight:!good?3:Math.max(g.stars,1),due:moveDay(dayKey(),1)}
+  else if(r&&r.due<=dayKey()){
+   if(r.stage>=2)delete state.review[id]
+   else{r.due=moveDay(dayKey(),[3,7][r.stage]);r.stage++}
+  }
+  save();draw()
+ }
+ function next(){
+  const g=current();if(!g.graded)return
+  if(state.date!==dayKey()){tab(which);return}
+  g.i++;g.assist=false;g.candidates={};g.spent=0;g.values=[];g.graded=false;g.stars=g.slot=0;save();resetPad();draw()
+ }
+ function again(){state.extras[which]=extra(which);setKind('more')}
+ function star(){const g=current();g.stars=(g.stars+1)%3;save();draw()}
+ return {hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
+})()
+</script>
+<style>
+#shell.library{background:#fafafc;height:clamp(620px,100svh,895px);min-height:0;padding:0;display:flex!important;flex-direction:column}
+#shell.library #tabs{position:static;flex:none;background:#fffffffa;padding-bottom:max(14px,env(safe-area-inset-bottom));box-shadow:0 -3px 18px #17325804}
+#shell.library #page{padding:24px 20px 28px;overflow-y:auto;flex:1;scrollbar-width:none;overscroll-behavior:contain}
+#page::-webkit-scrollbar{display:none}
+.library button{ -webkit-tap-highlight-color:transparent}
+.libTop{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+.libTop span{font-size:14px;color:#787981}
+.searchBar{display:flex;background:#eaeaf0;border-radius:13px;padding:0 12px;gap:8px;height:40px;color:#83858e;justify-content:flex-start;margin-bottom:16px}
+#query{appearance:auto;background:none;border:none;width:100%;height:100%;margin:0;padding:0;outline:none;font:15px inherit;font-size:15px;cursor:text;min-width:0}
+#query:before{display:none}
+.searchBar:focus-within{box-shadow:0 0 0 2px #087afa73}
+.filters{display:flex;gap:7px;margin:0 0 23px}
+.filters button{font-size:13px;padding:7px 12px;border-radius:29px;color:#5e606a;background:#ececf1;white-space:nowrap}
+.filters button[aria-pressed=true]{background:#1479ef;color:white;font-weight:600}
+#shelfGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:25px 16px}
+.volume{text-align:left;display:block;padding:0;min-width:0;color:#191a20;align-self:start;transition:transform .16s}
+.volume:hover{transform:translateY(-3px)}
+.binding{display:block;width:100%;aspect-ratio:108/150;position:relative;isolation:isolate;border-radius:3px 7px 7px 3px;background:#eee8db;box-shadow:0 7px 9px -5px #16213d4d,0 1px 3px #0002}
+.binding:before{content:'';position:absolute;inset:4px 0 -2px 2px;border-radius:3px 6px 6px 2px;background:repeating-linear-gradient(0deg,#dfdacf 0 1px,#fff 1px 2px);border-bottom:1px solid #0002}
+.jacket{position:absolute;inset:0;overflow:hidden;border-radius:inherit;transform-origin:0 50%;box-shadow:inset 0 0 1px #0005;backface-visibility:hidden}
+.jacket svg{width:100%;height:100%}
+.jacket:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0004,transparent 3%,#fff3 5%,#0002 7%,transparent 9%,#fff1 70%,#0001)}
+.volume b,.volume .meta{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.volume b{font-size:14px;margin:12px 0 3px;font-weight:600}
+.volume .meta{font-size:12px;color:#737681}
+@media(max-width:370px){#shelfGrid{gap:20px 11px}.volume b{font-size:12px}.volume .meta{font-size:11px}.filters button{padding:7px 9px}#shell.library #page{padding-inline:15px}}
+@media(max-width:500px){#shell.library{height:100dvh}}
+.returnLink{display:flex;align-items:center;gap:6px;padding:0;font-size:16px;min-height:30px}
+.bookInfo{display:flex;align-items:center;gap:19px;margin:20px 0 25px}
+.bookInfo .binding{width:27%;flex:none}
+.bookInfo h1{font-size:22px;letter-spacing:-.5px;line-height:1.35}
+.bookInfo p{font-size:14px;margin:5px 0 10px;color:#6e727f}
+.tagline{display:block;font-size:13px;color:#666974}
+.withSample:before{content:'';display:inline-block;height:6px;width:6px;background:#1479ef;border-radius:50%;margin-right:6px;vertical-align:middle}
+.indexLine{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px}
+.indexLine h2{margin:0;font-size:21px}
+.indexLine select{color:#087afa;font-size:15px;max-width:48%}
+.numbers{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.numbers button{position:relative;font:500 19px/1 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:white;color:#252731;height:clamp(44px,6.4svh,58px);border-radius:14px;box-shadow:0 1px 3px #10153311;border:1px solid #eaeaf0}
+.numbers .ready{background:#eaf3ff;color:#0061ce;border-color:#d8e8ff}
+.numbers .ready:after{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;position:absolute;bottom:5px;left:calc(50% - 2.5px)}
+.numbers .chosen{background:#087afa;color:white;border-color:#087afa}
+.turnPage{display:flex;align-items:center;justify-content:space-between;font-size:14px;margin:11px 0;color:#797c87}
+.turnPage button{padding:10px 0}
+.turnPage button:disabled{color:#b6b8bd;cursor:default}
+#selection{display:flex;align-items:center;justify-content:space-between;border-radius:19px;background:white;padding:14px;box-shadow:0 1px 6px #16213d0a;gap:8px;margin-top:14px}
+#selection button{background:#087afa;color:white;border-radius:30px;font-size:14px;white-space:nowrap;padding:11px 16px}
+#selection .sub{font-size:12px}
+.blank{grid-column:1/-1;text-align:center;margin-top:64px}
+.sheetContent{transform-origin:left center}
+@media(prefers-reduced-motion:no-preference){.sheetContent{animation:paperIn .36s ease-out both}@keyframes paperIn{from{opacity:0;transform:perspective(1000px) rotateY(28deg) translateX(10px)}to{opacity:1;transform:none}}}
+</style>
+<script>
+const collection=[
+ ['拜厄','钢琴基本教程','BEYER','Op. 101',106,'入门','#18426b','#91c9db','#ffdb91',0,'11'],
+ ['车尔尼','钢琴初步教程','CZERNY','Op. 599',100,'入门','#963c2b','#ed9271','#ffdb98',1,'13'],
+ ['哈农','钢琴练指法','HANON','60 Exercises',60,'技巧','#15554b','#80c6ac','#ffdf97',2],
+ ['车尔尼','流畅练习曲','CZERNY','Op. 849',30,'技巧','#493a7c','#af9bd9','#f6cf9a',3],
+ ['布格缪勒','简易练习曲','BURGMÜLLER','Op. 100',25,'入门','#87501a','#e9b457','#fff2bb',4],
+ ['车尔尼','快速练习曲','CZERNY','Op. 299',40,'技巧','#1a4960','#6cb4ce','#f3d8bb',5],
+ ['巴赫','二部创意曲','BACH','BWV 772–786',15,'复调','#682d40','#d58089','#ffe0ae',2],
+ ['巴赫','三部创意曲','BACH','BWV 787–801',15,'复调','#2c453b','#78a78a','#f9d8a0',3],
+ ['布格缪勒','性格练习曲','BURGMÜLLER','Op. 109',18,'技巧','#3a4876','#98acd3','#ffd18c',0],
+ ['车尔尼','手指灵巧练习曲','CZERNY','Op. 740',50,'技巧','#3b3543','#9885a3','#f9ca94',1],
+ ['车尔尼','渐进练习曲','CZERNY','Op. 139',100,'入门','#90503c','#e3a181','#fff2ca',5],
+ ['车尔尼','钢琴音型练习曲','CZERNY','Op. 261',125,'技巧','#1b5162','#68b2ad','#ffe0a3',4]
+]
+const series=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
+function jacket(k){
+ const [author,title,latin,op,total,cat,base,ink,gold,design]=collection[k]
+ let art=''
+ if(design===0)art=`<circle cx="76" cy="79" r="18" fill="${gold}"/><path d="M0 97 Q25 65 61 90 T114 80 V150H0" fill="${ink}"/><path d="M0 79Q29 80 49 105T115 93V150H0" fill="${base}"/>`+series(9,j=>`<path d="M0 ${86+j*4} Q25 ${87+j*4} 45 ${106+j*4}T114 ${100+j*4}" stroke="${gold}" fill="none" stroke-width=".7"/>`)
+ if(design===1)art=`<circle cx="54" cy="107" r="44" fill="${ink}"/><circle cx="54" cy="107" r="28" fill="${gold}"/><path d="M0 117L108 77V150H0" fill="${base}"/>`+series(13,j=>`<path d="M${j*9} ${117-j*3.33}v48" stroke="${gold}" stroke-width=".8"/>${[2,6].includes(j%7)?'':'<path d="M'+j*9+' '+(117-j*3.33)+'v21" stroke="'+ink+'" stroke-width="4"/>'}`)
+ if(design===2)art=series(11,j=>`<path d="M${12+j*3} 150V107 a${44-j*3} ${44-j*3} 0 0 1 ${88-j*6} 0 V150" stroke="${j%3?ink:gold}" stroke-width="1.3" fill="none"/>`)+`<circle cx="56" cy="110" r="9" fill="${gold}"/>`
+ if(design===3)art=series(23,j=>`<ellipse cx="55" cy="107" rx="47" ry="16" fill="none" stroke="${j%3?ink:gold}" stroke-width=".85" transform="rotate(${j*8} 55 107)"/>`)+`<circle cx="55" cy="107" r="10" fill="${gold}"/>`
+ if(design===4)art=`<circle cx="57" cy="104" r="40" fill="${ink}"/>`+series(12,j=>`<ellipse transform="rotate(${j*30} 57 104)" cx="57" cy="83" rx="6" ry="23" fill="${j%2?base:gold}"/>`)+`<circle cx="57" cy="104" r="11" fill="${ink}"/>`
+ if(design===5)art=`<circle cx="36" cy="82" r="16" fill="${gold}"/>`+series(15,j=>`<path d="M0 ${98+j*4}C46 ${142+j*3} 69 ${48+j*5} 112 ${74+j*5}" fill="none" stroke="${j%4?ink:gold}" stroke-width="1.6"/>`)
+ return `<span class="binding" aria-hidden="true"><span class="jacket"><svg viewBox="0 0 108 150"><path fill="${base}" d="M0 0H108V150H0Z"/><g text-anchor="middle" font-family="Georgia,Times New Roman,serif" fill="#fff7e6"><text x="56" y="25" font-size="${latin.length>8?10.5:14}" letter-spacing="1">${latin}</text><path d="M39 33h34" stroke="${gold}" stroke-width=".8"/><text x="56" y="50" font-style="italic" font-size="${op.length>9?11:15}" fill="${gold}">${op}</text></g>${art}</svg></span></span>`
+}
+let category='全部',keyword='',shelfY=0,browse=0,chosen=3
+const keyFor=(k,n)=>collection[k][10]+':'+n
+const sample=(k,n)=>!!data[keyFor(k,n)]
+const defaults=collection.map((_,k)=>k===0?3:1)
+const arrowIcon='<svg width="11" height="20" viewBox="0 0 12 22"><path d="M10 2L2 11L10 20" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+function shelf(restore=false){
+ show(1,`
+ ${pos?'<button onclick="lesson()" style="font-size:14px;padding:0 0 16px">继续练习 · '+books[book]+' 第 '+id.split(':')[1]+' 条　›</button>':''}
+ <label class="searchBar"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13L18 18" stroke-linecap="round"/></svg><input type="search" id="query" placeholder="搜索教材、作者或作品号" aria-label="搜索教材" oninput="keyword=this.value;listBooks()"></label>
+ <span class="filters">${['全部','入门','技巧','复调'].map(c=>`<button onclick="category='${c}';listBooks()">${c}</button>`).join('')}<span id="totalBooks"></span></span><span id="shelfGrid"></span>`)
+ document.getElementById('query').value=keyword;listBooks();if(restore)page.scrollTop=shelfY
+}
+function listBooks(){
+ const clean=x=>x.toLowerCase().replace(/拜尔/g,'拜厄').replace(/[ .·]/g,'')
+ const results=collection.map((a,k)=>k).filter(k=>(category==='全部'||category===collection[k][5])&&clean(collection[k].slice(0,4).join('')).includes(clean(keyword)))
+ document.querySelectorAll('.filters button').forEach(x=>x.setAttribute('aria-pressed',x.textContent===category))
+ document.getElementById('totalBooks').textContent=results.length+' 本'
+ document.getElementById('shelfGrid').innerHTML=results.map(k=>{
+ const [a,t,l,o]=collection[k]
+ return `<button class="volume" aria-label="${a} ${t} ${o}" onclick="pick(${k},this)">${jacket(k)}<b>${t}</b><span class="meta">${a}${o.startsWith('Op')?' · '+o.slice(4):k===2?' · 60 条':''}</span></button>`}).join('')||'<span class="blank">没有找到教材<p>试试作者名或作品号</p><button onclick="keyword=\'\';category=\'全部\';shelf()">显示全部教材</button></span>'
+}
+function pick(k,btn){
+ const from=btn?.querySelector('.binding').getBoundingClientRect()
+ shelfY=btn?page.scrollTop:0
+ browse=k;chosen=defaults[k];directory()
+ if(!from||matchMedia('(prefers-reduced-motion: reduce)').matches||!Element.prototype.animate)return
+ const cover=document.querySelector('.bookInfo .binding'),to=cover.getBoundingClientRect()
+ const ghost=cover.cloneNode(true)
+ ghost.style.cssText=`position:fixed;pointer-events:none;z-index:30;left:${to.left}px;top:${to.top}px;width:${to.width}px;transform-origin:0 0`
+ document.body.append(ghost)
+ ghost.animate([{transform:`translate(${from.x-to.x}px,${from.y-to.y}px) scale(${from.width/to.width})`},{transform:'none',offset:.6},{opacity:0}],{duration:550,easing:'ease-out'}).onfinish=()=>ghost.remove()
+ ghost.querySelector('.jacket').animate([{transform:'perspective(500px) rotateY(0)'},{transform:'perspective(500px) rotateY(-158deg)'}],{duration:390,delay:100,fill:'forwards',easing:'ease-in-out'})
+}
+function directory(){
+ const [a,t,l,o,count]=collection[browse],n=Object.keys(data).filter(x=>x.split(':')[0]===collection[browse][10]).length
+ show(1,`<button class="returnLink" onclick="shelf(true)">${arrowIcon}教材书架</button>
+ <span class="bookInfo">${jacket(browse)}<span><h1>${t}</h1><p>${a} · ${o}</p><span class="tagline ${n?'withSample':''}">${n?'蓝点标记可试弹的 '+n+' 条':'目录预览 · 暂无乐谱'}</span></span></span>
+ <span class="sheetContent"><span class="indexLine"><h2>选曲</h2><select id="rangePick" aria-label="跳转曲号范围" onchange="turnTo(+this.value)">${series(Math.ceil(count/20),j=>`<option value="${j}">第 ${j*20+1}–${Math.min(count,j*20+20)} 条</option>`)}</select></span>
+ <span id="indexBody"></span></span>`)
+ drawIndex()
+}
+function turnTo(j){chosen=j*20+1;defaults[browse]=chosen;drawIndex()}
+function drawIndex(){
+ const last=collection[browse][4],j=Math.floor((chosen-1)/20),max=Math.ceil(last/20),start=j*20+1,ok=sample(browse,chosen)
+ document.getElementById('rangePick').value=j
+ document.getElementById('indexBody').innerHTML=`<span class="numbers">${series(Math.min(20,last-start+1),i=>{
+ let n=start+i
+ return `<button aria-label="第 ${n} 条${sample(browse,n)?' 可试弹':''}" aria-pressed="${n===chosen}" class="${sample(browse,n)?'ready ':''}${n===chosen?'chosen':''}" onclick="defaults[browse]=chosen=${n};drawIndex()">${n}</button>`})}</span>
+ ${max>1?`<span class="turnPage"><button ${j===0?'disabled':''} onclick="turnTo(${j-1})">‹ 上一页</button><span>${j+1} / ${max}　共 ${last} 条</span><button ${j+1===max?'disabled':''} onclick="turnTo(${j+1})">下一页 ›</button></span>`:''}
+ <span id="selection" aria-live="polite"><span><b>第 ${chosen} 条</b><span class="sub">${ok?(fullScores[keyFor(browse,chosen)]?'完整双行谱 · 可分手练习':'最高音片段 · 12 个音'):'仅目录 · 暂未收录乐谱'}</span></span>${ok?`<button onclick="startSelected()">${keyFor(browse,chosen)===id&&pos?'继续练习':'开始练习'}</button>`:'<button onclick="shelf(true)">返回书架</button>'}</span>`
+}
+function startSelected(){
+ if(!sample(browse,chosen))return
+ const nextId=keyFor(browse,chosen)
+ if(id!==nextId)pos=0
+ book=browse;id=nextId;lesson()
+}
+function backToBook(){browse=book;defaults[book]=chosen=Number(id.split(':')[1]);directory()}
+const logsKey='piano.practice.v1'
+let ledger={},saved=true,activity='',lastAction=0,mark=Date.now(),currentDay='',example=false,elapsedMs=0,startMs=0
+try{ledger=JSON.parse(localStorage.getItem(logsKey)||'{}')||{}}catch{saved=false}
+const pad=n=>String(n).padStart(2,'0')
+function dayKey(d=new Date()){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function moveDay(key,offset){const d=new Date(key+'T12:00:00');d.setDate(d.getDate()+offset);return dayKey(d)}
+function storeLogs(){try{localStorage.setItem(logsKey,JSON.stringify(ledger));saved=true}catch{saved=false}}
+function item(k,day){
+ const list=ledger[day]??={}
+ return list[k]??={ms:0,n:0,hit:0}
+}
+function addTime(k,from,to){
+ while(to>from){
+  const d=new Date(from),day=dayKey(d)
+  d.setHours(24,0,0,0)
+  const end=Math.min(to,d.getTime())
+  if(end<=from)break
+  item(k,day).ms+=end-from;from=end
+ }
+}
+function account(now=Date.now()){
+ let t=mark
+ if(activity&&lastAction&&!document.hidden){
+  const stop=Math.min(now,lastAction+60000)
+  if(stop>t){addTime(activity,t,stop);t=stop}
+ }
+ if(run&&now>t)addTime('free',t,now)
+ mark=now
+}
+function leaveSession(){account();if(lastAction||run)storeLogs();activity='';lastAction=0}
+function begin(k){activity=k;mark=Date.now()}
+function logAnswer(correct){
+ const t=Date.now()
+ if(!activity)return
+ if(!lastAction&&!document.hidden){const begin=Math.max(mark,t-60000);if(run&&begin>mark)addTime('free',mark,begin);addTime(activity,begin,t);mark=t}
+ else account(t)
+ lastAction=t
+ const row=item(activity,dayKey(new Date(t)));row.n++;if(correct)row.hit++
+ storeLogs()
+}
+function limitMs(){return Number(countdown.value)*60000}
+function elapsed(){return elapsedMs+(run?Math.max(0,Date.now()-startMs):0)}
+function displayTime(){
+ const limit=limitMs(),val=limit?Math.max(0,Math.ceil((limit-elapsed())/1000)):Math.floor(elapsed()/1000)
+ timeText.textContent=pad(Math.floor(val/60))+':'+pad(val%60)
+}
+function togglePlay(){
+ const now=Date.now()
+ account(now)
+ if(run){elapsedMs+=now-startMs;run=false;storeLogs()}
+ else{if(limitMs()&&elapsedMs>=limitMs())elapsedMs=0;startMs=now;run=true}
+ update();displayTime();clearInterval(timer);beat=0
+ tabs.querySelector('button')?.classList.toggle('playing',run)
+ if(!run)return light(0)
+ ctx??=new AudioContext();ctx.resume();next=ctx.currentTime+.025;tick();timer=setInterval(tick,15)
+}
+play.onclick=togglePlay
+resetClock.onclick=()=>{elapsedMs=0;startMs=Date.now();displayTime()}
+countdown.onchange=()=>{timerText.textContent=+countdown.value?countdown.value+' 分钟':'计时';resetClock.click()}
+meter.onchange=()=>{beat=0;light(0);meterText.textContent=meter.value}
+tone.onchange=()=>toneText.textContent=tone.value
+accent.onchange=()=>accentText.textContent=accent.checked?'首拍重音':'无重音'
+setInterval(()=>{if(run){if(limitMs()&&elapsed()>=limitMs())togglePlay();displayTime()}},250)
+setInterval(()=>{
+ if(run||lastAction){account();storeLogs()}
+ if(run&&!example&&document.querySelector('.statsCard')&&currentDay===dayKey())refreshDuration()
+},2000)
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){const now=Date.now();if(activity&&lastAction){const end=Math.min(now,lastAction+60000);addTime(activity,mark,end);mark=Math.max(mark,end)}
+ account(now);storeLogs();lastAction=0}
+ else{account();mark=Date.now()}
+})
+window.addEventListener('pagehide',()=>{account();storeLogs()})
+const humanTime=ms=>{const s=Math.floor(ms/1000);return s>=3600?Math.floor(s/3600)+' 小时 '+Math.floor(s/60)%60+' 分':s>=60?Math.floor(s/60)+' 分 '+s%60+' 秒':ms>0&&s<1?'不足 1 秒':s+' 秒'}
+const pct=(hit,n)=>n?Math.round(hit/n*100)+'%':'—'
+function demo(){
+ const d={}
+ ;[15,23,0,31,12,26,36].forEach((min,i)=>{
+ if(min)d[moveDay(dayKey(),i-6)]={'11:3':{ms:min*60000,n:36,hit:30+i%4}}
+ })
+ d[dayKey()]={'11:3':{ms:960000,n:48,hit:45},'13:1':{ms:720000,n:36,hit:31},q0:{ms:180000,n:16,hit:14},free:{ms:300000,n:0,hit:0}}
+ return d
+}
+function totals(day){
+ return Object.entries(day||{}).reduce((s,[k,r])=>({ms:s.ms+r.ms,n:s.n+r.n,hit:s.hit+r.hit,pieces:s.pieces+Number(k.includes(':'))}),{ms:0,n:0,hit:0,pieces:0})
+}
+function timeValue(ms){
+ const secs=Math.floor(ms/1000)
+ return secs>=60?Math.floor(secs/60)+'<em>分钟</em>':(ms&&secs===0?'&lt;1':secs)+'<em>秒</em>'
+}
+function refreshDuration(){
+ const active=totals(ledger[currentDay])
+ document.querySelector('#sumTime').innerHTML=timeValue(active.ms)
+ const free=document.querySelector('#freeTime')
+ if(free&&ledger[currentDay]?.free)free.textContent=humanTime(ledger[currentDay].free.ms)
+}
+function recordRow(k,r){
+ let title,art
+ if(k.includes(':')){
+  const bi=k.startsWith('11:')?0:1
+  title=books[bi]+' · 第 '+k.split(':')[1]+' 条'
+  art=jacket(bi)
+ }else{
+  title=k==='free'?'自由练习':titles[+k[1]]
+  art='<span class="typeIcon">'+(k==='free'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+paths[3]+'"/></svg>':uiIcon(+k[1]))+'</span>'
+ }
+ return `<span class="entry">${art}<span><b>${title}</b><span class="sub"><span ${k==='free'?'id="freeTime"':''}>${humanTime(r.ms)}</span>${r.n?' · '+r.hit+' / '+r.n+' 正确':' · 节拍器'}</span></span><span class="pct">${pct(r.hit,r.n)}</span></span>`
+}
+function records(key=dayKey(),sample=false){
+ leaveSession();currentDay=key||dayKey();example=sample
+ const db=sample?demo():ledger,today=dayKey(),list=db[currentDay]||{},sum=totals(list)
+ 
+ let end=moveDay(currentDay,3);if(end>today)end=today
+ const days=Array.from({length:7},(_,j)=>moveDay(end,j-6)),max=Math.max(1,...days.map(d=>totals(db[d]).ms))
+ const dateLabel=currentDay.slice(0,4)+' 年 '+Number(currentDay.slice(5,7))+' 月 '+Number(currentDay.slice(8))+' 日'
+ show(3,`${sample?'<span class="sampleFlag">示例数据 · 不计入个人记录<button onclick="records()">退出示例</button></span>':''}
+ <span class="dates"><button aria-label="前七天" onclick="records(moveDay(currentDay,-7),example)">${arrowIcon}</button>
+ <label>${dateLabel}<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2v6m8-6v6"/></svg><input type="date" aria-label="查看日期" value="${currentDay}" max="${today}" onchange="if(this.value&&this.validity.valid)records(this.value,example)"></label>
+ <button aria-label="后七天" ${currentDay===today?'disabled':''} onclick="records(moveDay(currentDay,7)>dayKey()?dayKey():moveDay(currentDay,7),example)">${chevron}</button></span>
+ <span class="statsCard">
+ <span class="statLine"><span><b id="sumTime">${timeValue(sum.ms)}</b>练习时长</span><span><b>${sum.pieces}<em>首</em></b>练习曲目</span><span><b>${pct(sum.hit,sum.n)}</b>正确率</span></span>
+ <span class="bars">${days.map(d=>{const ms=totals(db[d]).ms;return `<button aria-label="${d} ${humanTime(ms)}" title="${humanTime(ms)}" aria-pressed="${d===currentDay}" onclick="records('${d}',example)"><span class="barArea"><span class="column ${ms?'':'empty'}" style="height:${ms/max*100}%"></span></span>${'日一二三四五六'[new Date(d+'T12:00:00').getDay()]}<span class="dayDot">${d===today?'今':Number(d.slice(8))}</span></button>`}).join('')}</span></span>
+ <h2 class="statsTitle">练习明细<span>${sum.n?sum.hit+' / '+sum.n+' 正确':''}</span></h2>
+ <span class="entries">${Object.entries(list).sort((a,b)=>b[1].ms-a[1].ms).map(([k,r])=>recordRow(k,r)).join('')||`<span class="emptyRecords">这一天还没有练习记录${sample?'':'<button onclick="go(1)">去选曲</button>'}</span>`}</span>
+ ${sample?'':practiceStats.html(currentDay)}
+ <span class="recordOptions"><span>${sample?'仅供预览':saved?'保存在此浏览器':'无法保存，仅本次有效'}</span>${currentDay!==today?'<button onclick="records(dayKey(),example)">回到今天</button>':''}${sample?'':'<button onclick="records(dayKey(),true)">查看示例</button>'}</span>
+ <details class="recordNote"><summary>时长和正确率怎么算？</summary>跟练和答题从进入练习到离开，首次作答后才计入，超过 60 秒无操作暂停。节拍器单独运行计为自由练习，重叠时间只计一次。每日训练按整题首次提交评分，每个空都正确才算答对。曲谱按每次按键计算，包含重试。曲目按当天练过的不同曲号计数。</details><span id="offlineBadge"></span>`)
+ updateBadge()
+}
+
+</script>
+<style>
+body.studying{background:#f5f6fa;overflow:hidden;display:block}
+body.studying #shell{display:none!important}
+#studio[hidden]{display:none}
+#studio{position:fixed;inset:0;display:flex;flex-direction:column;background:#f5f6fa;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#1a1c21;font-variant-numeric:tabular-nums;--blue:#087afa;--green:#0b9c72;--red:#e6323e}
+#studio *{box-sizing:border-box}
+#studio button{padding:0;font-family:inherit;-webkit-tap-highlight-color:transparent}
+#studio button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+#studio .barWrap,#studio .dock{display:block;flex:none;background:#fff}
+#studio .barWrap{border-bottom:1px solid #e5e8ee;padding:env(safe-area-inset-top) 0 0}
+#studio .w{max-width:1080px;margin:auto;width:100%;padding-inline:24px}
+#studio .stTop{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:56px}
+#studio .stTop button{display:flex;align-items:center;width:fit-content;font-size:15px;gap:5px;min-height:36px}
+#studio .stTop button:last-child{justify-self:end;gap:7px}
+#studio .stTop b{font-size:16px;font-weight:600}
+#studio .sIcon{display:block;width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#studio .stControls{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;padding-top:3px}
+#studio .hands,#studio .speeds,#studio .bpmAdjust{display:flex;align-items:center}
+#studio .hands{background:#eff0f4;border-radius:11px;padding:3px;gap:2px}
+#studio .hands button{color:#4f5665;font-size:14px;padding:0 19px;height:31px;border-radius:8px}
+#studio .hands button[aria-pressed=true]{color:#171a20;background:#fff;font-weight:600;box-shadow:0 1px 3px #030c201c}
+#studio .speeds{gap:14px}
+#studio .bpmAdjust{gap:5px}
+#studio .bpmAdjust button{font:23px Arial;background:#f0f5fd;border-radius:50%;width:32px;height:32px;display:grid;place-items:center}
+#studio .bpmAdjust output{font-size:16px;min-width:73px;text-align:center;cursor:ns-resize;touch-action:none;user-select:none;font-weight:600}
+#studio .bpmAdjust small{font-size:11px;color:#767d8c;font-weight:500;letter-spacing:0}
+#studio #pulseBtn{background:#eaf3ff;font-size:14px;color:#006be5;border-radius:20px;display:flex;height:35px;align-items:center;justify-content:center;gap:6px;padding:0 14px}
+#studio #pulseBtn[aria-pressed=true]{background:#087afa;color:white}
+#studio .pulse{display:flex;gap:3px;align-items:center}
+#studio .pulse span{width:4px;height:11px;border-radius:4px;background:currentColor;opacity:.38}
+#studio .pulse span:first-child{height:17px}
+#studio .pulse span.lit{opacity:1}
+#studio .scrollPane{flex:1;display:block;overflow-y:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#dadfe7 transparent}
+#studio .paper{display:block;background:white;max-width:1032px;margin:18px auto;padding:18px 34px 20px;border:1px solid #e7eaf0;border-radius:18px;box-shadow:0 4px 18px #1a334305}
+#studio #systems{display:block}
+#studio .system{width:100%;display:block;overflow:visible}
+#studio .system .note{color:#191c23}
+#studio .system .silent{color:#c0c5cf}
+#studio .system .passed{color:var(--green)}
+#studio .system .nextNote{color:var(--blue)}
+#studio .system .missed{color:var(--red)}
+#studio .system .cue{fill:#e7f2ff;opacity:0}
+#studio .system .cue.here{opacity:1}
+#studio .system .cue.wrong{fill:#ffe7e9}
+#studio .barTarget{cursor:pointer;fill:transparent}
+@media(hover:hover){#studio .barTarget:hover{fill:#147afa08}}
+#studio .source{display:flex;justify-content:center;font-size:11px;color:#9398a4;margin:10px 0 0;text-align:center;line-height:1.6}
+#studio .dock{border-top:1px solid #e4e8ef;box-shadow:0 -5px 22px #12284204;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+#studio .statusRow{display:flex;align-items:center;justify-content:space-between;gap:8px;height:55px}
+#studio .barCount,#studio .scorePct{font-size:13px;color:#666e7e;white-space:nowrap;min-width:85px}
+#studio .scorePct{text-align:right}
+#studio .statusText{font-size:15px;color:#086de0;font-weight:500;text-align:center}
+#studio .statusText.error{color:var(--red)}
+#studio .statusText.good{color:var(--green)}
+#studio .progressTrack{display:block;height:3px;background:#ebeff5}
+#studio .progressTrack span{display:block;height:100%;background:#087afa;transition:width .2s}
+#studio .board{display:flex;position:relative;max-width:780px;width:100%;margin:auto;height:clamp(102px,16vh,151px);isolation:isolate;touch-action:none;user-select:none}
+#studio .board button{display:flex;flex:1;position:relative;align-items:center;justify-content:flex-end;flex-direction:column;border-radius:0 0 9px 9px;background:linear-gradient(#f4f5f7,#fff 32%);border:1px solid #cdd3de;margin-right:-1px;color:#5c6473;padding:0 0 9px;box-shadow:inset 0 -4px 0 #e7eaf1;font-size:14px;gap:3px}
+#studio .board button.accidental{height:59%;position:absolute;top:0;z-index:2;width:5.1%;border-radius:0 0 5px 5px;box-shadow:0 3px 3px #1015222b,inset 0 -4px 0 #151820;border:1px solid #11141a;background:linear-gradient(90deg,#22252d,#363b47,#20232b)}
+#studio .board button.required{background:linear-gradient(#cfe6ff,#e4f2ff);color:#0068df;box-shadow:inset 0 -4px 0 var(--blue);border-color:#77b6fb;z-index:1}
+#studio .board button.held,#studio .board button:active{background:#bdebd9;color:#007f57;box-shadow:inset 0 -4px 0 #0b9c72}
+#studio .board button.bad{background:#ffdce0;color:#d11928;box-shadow:inset 0 -4px 0 var(--red)}
+#studio .board button.accidental.bad{background:#cf2330}
+#studio kbd{color:inherit;opacity:.65;font:11px Arial}
+#studio .boardLegend{font-size:12px;display:block;color:#777f8d;text-align:center;margin-top:9px}
+#studio .finishBox{display:flex;gap:12px;align-items:center;justify-content:center;padding:10px 0 24px}
+#studio .finishBox button{background:#eef4ff;border-radius:25px;padding:12px 24px;font-size:15px}
+#studio .finishBox button:last-child{background:#087afa;color:#fff}
+#studio [hidden]{display:none!important}
+@media(max-width:1060px){#studio .paper{margin:12px 14px;padding:14px 22px}}
+@media(max-width:680px){
+#studio .w{padding-inline:13px}
+#studio .stTop{height:49px}
+#studio .stTop b{font-size:14px}
+#studio .stTop button{font-size:14px;gap:1px}
+#studio .stTop button:last-child span,#studio .pulseLabel,#studio kbd{display:none}
+#studio .stTop button:last-child{padding:0 5px}
+#studio .stControls{gap:4px;padding:2px 13px 11px}
+#studio .hands button{font-size:13px;padding:0 11px}
+#studio .speeds{gap:6px}
+#studio .bpmAdjust button{width:29px;height:29px;font-size:21px}
+#studio .bpmAdjust output{min-width:59px;font-size:15px}
+#studio .bpmAdjust small{font-size:10px}
+#studio #pulseBtn{width:34px;height:34px;padding:0;border-radius:50%}
+#studio .paper{margin:0;border:0;padding:10px 10px 18px;border-radius:0;box-shadow:none}
+#studio .board{height:clamp(97px,14dvh,124px)}
+#studio .board button{font-size:11px;padding-bottom:10px;border-radius:0 0 6px 6px}
+#studio .dock{padding-bottom:calc(11px + env(safe-area-inset-bottom))}
+#studio .statusRow{gap:2px;height:46px}
+#studio .barCount,#studio .scorePct{font-size:12px;min-width:54px}
+#studio .statusText{font-size:13px}
+#studio .boardLegend{font-size:11px;margin-top:8px}
+}
+@media(max-width:360px){#studio .hands button{padding:0 7px}#studio .bpmAdjust{gap:1px}#studio .bpmAdjust output{min-width:53px}#studio .statusText{font-size:12px}#studio .stTop b{font-size:13px}#studio .w{padding-inline:8px}}
+@media(max-height:520px) and (orientation:landscape){
+#studio .barWrap{display:flex;align-items:center;gap:9px;padding:4px 8px}
+#studio .stTop,#studio .stControls{width:auto;flex:1;height:42px;padding:0}
+#studio .stTop b{font-size:13px;white-space:nowrap}
+#studio .hands button{font-size:12px;padding:0 8px}
+#studio .stTop button span,#studio .pulseLabel,#studio kbd,#studio .boardLegend{display:none}
+#studio #pulseBtn{width:34px;padding:0}
+#studio .dock{padding-bottom:4px}
+#studio .statusRow{height:29px}
+#studio .board{height:72px}
+#studio .board button{font-size:12px;padding-bottom:7px}
+#studio .paper{margin:0 auto;max-width:700px;padding-block:2px}
+}
+
+#studio .dock .w{display:block}
+#studio .scoreSide{display:flex;gap:12px;align-items:center}
+#studio #keysToggle{width:30px;height:28px;display:grid;place-items:center}
+#studio #keysToggle[aria-expanded=false] svg{transform:rotate(180deg)}
+#studio .barCount{min-width:127px}
+#studio .scorePct{min-width:0}
+#studio .dock.minimal{padding-bottom:env(safe-area-inset-bottom)}
+#studio .dock.minimal .board,#studio .dock.minimal .boardLegend{display:none}
+@media(max-width:680px){
+ #studio .barCount{min-width:65px}
+ #studio .scoreSide{gap:3px}
+ #studio .scorePct{font-size:12px}
+ #studio .statusText{font-size:13px}
+ #studio #keysToggle{width:27px}
+}
+@media(max-width:390px){#studio .barCount{min-width:52px}#studio .scorePct{font-size:11px}#studio .statusText{font-size:12px}}
+@media(min-width:880px) and (min-height:900px){#studio .paper{max-width:min(1032px,calc(100dvh - 168px));margin:12px auto;padding-block:10px}#studio .board{height:124px}#studio .source{margin-top:0}}
+</style>
+<style>
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#shell .quick button[aria-pressed=true]{box-shadow:0 0 0 1.5px #2184ff inset;color:#0673ec}
+#shell .quick button{transition:box-shadow .15s}
+#shell .exerciseBlock{display:block;margin-top:clamp(14px,3.2dvh,30px)}
+#shell .quizHead{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:0 3px 12px;color:#787f8f;font-size:13px}
+#shell .quizHead button{justify-self:end;padding:8px 0 8px 10px;font-size:14px}
+.drillSteps{display:flex;gap:5px}
+.drillSteps span{width:16px;height:4px;border-radius:4px;background:#dfe4ec}
+.drillSteps .seen{background:#1180fb}
+.askBox,.response{display:block}
+.askBox{background:#fff;border-radius:21px;text-align:center;padding:24px 16px 18px}
+.askBox b{display:block;font-weight:600;font-size:17px}
+.askBox svg{width:100%;margin:18px auto 0}
+.askBox b:only-child{padding:24px 0 30px}
+#shell .response #msg{display:block;margin:22px 0 14px;line-height:24px}
+#shell .response .grid button{font-size:16px;min-height:50px;padding:15px 8px}
+#shell .response .grid button:nth-child(3):last-child{grid-column:1/-1}
+#shell .response .keys{margin-top:0}
+#shell .response .keys button{height:clamp(108px,19dvh,158px);display:flex;justify-content:center;align-items:flex-end;padding:0 0 13px;margin-left:-1px;box-shadow:inset 0 -3px #e5e7ed}
+#shell .response .keys button.black{height:56%;padding:0;box-shadow:inset 0 -4px #0d1118,0 3px 4px #20232b27}
+#shell .response .keys button:active{background:#b5d9ff}
+#shell .controlRow{margin:0 0 clamp(24px,8dvh,78px)}
+#shell .metro{max-height:460px}
+#shell #tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:44px}
+#shell #tabs button svg{margin:0}
+#shell #tabs button.active{color:#087afa}
+@media(max-width:540px),(max-height:540px) and (orientation:landscape){
+ body{background:#f5f6fa}
+ #shell,#shell.library{width:100vw;max-width:100vw;height:100vh;height:100dvh;border-radius:0;box-shadow:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+ #shell #tabs{padding:8px 8px max(9px,env(safe-area-inset-bottom))}
+ #shell #tabs button{min-width:54px}
+ #shell #query{font-size:16px}
+ #shell #page{padding-top:clamp(14px,2.9dvh,26px)}
+ #studio{padding-inline:env(safe-area-inset-left) env(safe-area-inset-right)}
+}
+@media(max-height:695px){
+ #shell .exerciseBlock{margin-top:10px}
+ #shell .quizHead{margin-bottom:7px}
+ #shell .askBox{padding:17px 14px 10px}
+ #shell .askBox svg{max-height:125px;margin-top:6px}
+ #shell .response #msg{margin:12px 0}
+ #shell .response .grid{gap:9px}
+ #shell .response .grid button{padding-block:10px;min-height:44px}
+ #shell .quick button{min-height:66px;gap:5px}
+ #shell .controlRow{margin-bottom:20px}
+}
+@media(max-width:355px){#shell .quizHead{font-size:12px}#shell .askBox b{font-size:15px}}
+@media(max-height:540px) and (orientation:landscape){
+ #shell #tabs{padding:4px 18px max(4px,env(safe-area-inset-bottom))}
+ #shell #tabs button{flex-direction:row;gap:6px;min-height:36px;font-size:13px}
+ #shell #tabs button svg{width:19px;height:19px}
+ #shell #tabs .playing:after{left:8px}
+ #shell main:not([hidden]){display:grid;grid-template-columns:1.65fr 1fr;grid-template-rows:auto 1fr;align-items:center;gap:8px 16px;padding:10px 22px}
+ #shell .switches{grid-column:1/-1;width:min(100%,500px);justify-self:center;padding:9px 4px}
+ #shell .switches label{flex-direction:row;font-size:12px}
+ #shell .switches svg{width:19px;height:19px}
+ #shell .metro{min-height:0}
+ #shell .metro #num{font-size:clamp(55px,19dvh,85px)}
+ #shell .metro #dots{margin:12px 0}
+ #shell .controlRow{margin:0;grid-template-columns:1fr 1fr;gap:12px}
+ #shell #play{grid-row:1;grid-column:1/-1}
+ #shell .controlRow #tap{grid-row:2}
+ #shell #page{padding:12px 20px}
+ #shell #page:has(.exerciseBlock){display:grid;grid-template-columns:minmax(90px,16%) 1fr;gap:16px}
+ #shell .quick{display:flex;flex-direction:column;gap:8px}
+ #shell .quick button{aspect-ratio:auto;flex:1;min-height:48px;max-height:100px;gap:7px;flex-direction:row;font-size:14px;border-radius:15px}
+ #shell .quick svg{width:22px;height:22px}
+ #shell .exerciseBlock{margin-top:0}
+ #shell .exerciseBody{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:center}
+ #shell .askBox{padding:16px 10px}
+ #shell .askBox b{font-size:14px}
+ #shell .askBox svg{margin-top:12px;max-height:32dvh}
+ #shell .response #msg{margin:0 0 9px;font-size:13px}
+ #shell .response .grid{gap:7px}
+ #shell .response .grid button{font-size:14px}
+ #shell .response .keys button{height:32dvh;font-size:12px}
+ #shell .response .keys button.black{height:57%}
+ #shell #shelfGrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:20px}
+ #shell .bookInfo .binding{width:75px}
+ #shell .bookInfo{margin:6px 0 10px}
+ #shell .messageCard{align-self:center}
+ #studio .dock{padding-bottom:max(4px,env(safe-area-inset-bottom))}
+ #studio .stTop{gap:4px}
+ #studio .barWrap{gap:5px}
+ #studio .speeds{gap:4px}
+ #studio .hands button{padding-inline:7px}
+ #studio .stControls{min-width:max-content}
+ #studio .stTop b{font-size:12px}
+ #studio .bpmAdjust{gap:1px}
+ #studio .bpmAdjust output{min-width:56px;font-size:14px}
+ #studio .bpmAdjust button{width:27px;height:27px}
+ #studio #pulseBtn{width:30px;height:30px}
+ #studio .paper{max-width:100%}
+ #studio .system{max-height:calc(100dvh - 165px - env(safe-area-inset-bottom))}
+ #studio .dock.minimal{padding-bottom:env(safe-area-inset-bottom)}
+}
+</style>
+<style>
+#shell #page.dailyPage{padding:20px 17px 28px}
+#shell .dailyPage .quick{gap:10px}
+#shell .dailyPage .quick button{min-height:72px;aspect-ratio:1.45;gap:5px;font-size:15px}
+#shell .dailyPage .dailyNav{display:flex;background:#e7eaf1;border-radius:12px;gap:3px;padding:3px;margin-top:18px}
+#shell .dailyNav button{border-radius:9px;height:35px;color:#626a78;flex:1;padding:0;font-size:14px;white-space:nowrap}
+#shell .dailyNav button:first-child{flex:1.25}
+#shell .dailyNav button[aria-pressed=true]{color:#171922;background:white;box-shadow:0 1px 4px #14203a14;font-weight:600}
+#shell .dailyPage .exerciseBlock{margin:10px 0 0}
+#shell .dailyPage .quizHead{grid-template-columns:1fr 1.3fr 1fr;margin-bottom:8px}
+#shell .dailyPage .drillSteps{background:#e2e6ef;border-radius:5px}
+#shell .dailyPage .drillSteps span{background:#167dff}
+#shell .dailyPage .quizHead .star{padding:3px 0 3px 8px;font-size:22px;letter-spacing:1px;color:#c38314}
+#shell .dailyPage .askBox{padding:21px 14px 18px}
+#shell .dailyPage .askBox b{font-size:16px}
+#shell .dailyPage .askBox svg{margin:12px 0 0}
+#shell .dailyPage .response{margin-top:16px}
+#shell .dailyPage .response .keys button{font-size:13px}
+#shell .dailyPage .stepRow,#shell .dailyPage .scaleRow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:22px}
+#shell .dailyPage .scaleRow{grid-template-columns:repeat(4,minmax(0,1fr));gap:13px 8px}
+#shell .stepRow>span,#shell .scaleRow>span{color:#717a8c;font-size:13px}
+#shell .dailyPage .stepRow b,#shell .dailyPage .scaleRow b,#shell .dailyPage .fillSlot{width:100%;font:600 24px/48px Georgia,"Segoe UI Symbol",serif;display:block;margin-top:7px;color:#171925;padding:0;border-radius:12px}
+#shell .dailyPage .fillSlot{background:#f0f3f9;color:#293c55}
+#shell .dailyPage .focusSlot{box-shadow:0 0 0 1.5px #1482ff inset;background:#ecf5ff;color:#0572e9}
+#shell .dailyPage .right{background:#e3f7ed;color:#0b8057}
+#shell .dailyPage .wrong{background:#ffedef;color:#c33642}
+#shell .dailyPage .noteEdit,#shell .dailyPage .notePad,#shell .dailyPage .sigPad,#shell .dailyPage .alters{display:flex;gap:6px;align-items:center;justify-content:center}
+#shell .dailyPage .noteEdit{justify-content:space-between;gap:10px;margin-bottom:10px}
+#shell .dailyPage .noteEdit select{flex:1;min-width:0;background:#fff;color:#254565;text-align:left;height:45px;padding:0 8px;border-radius:12px;font-size:16px}
+#shell .dailyPage .alters{flex:1}
+#shell .dailyPage .notePad button,#shell .dailyPage .alters button,#shell .dailyPage .sigPad button{font:500 21px Georgia,"Segoe UI Symbol",serif;color:#1c2432;background:white;height:51px;flex:1;min-width:0;border-radius:11px;padding:0}
+#shell .dailyPage .alters button{height:45px}
+#shell .dailyPage .alters button[aria-pressed=true]{background:#dfedff;color:#006ce5;box-shadow:0 0 0 1px #98c7ff inset}
+#shell .dailyPage .notePad button:disabled{opacity:.25}
+#shell .dailyPage .action{display:block;background:#087afa;color:white;border-radius:15px;min-height:48px;font-weight:500;font-size:16px;width:100%;margin-top:15px}
+#shell .dailyPage .action:disabled{background:#e5eaf1;color:#737e8f}
+#shell .dailyPage .explain,#shell .dailyPage .summaryBox{display:block;background:white;font-size:14px;line-height:1.65;border-radius:17px;padding:15px 16px;color:#535d71}
+#shell .dailyPage .explain span{display:block;margin-top:5px}
+#shell .dailyPage .explain b{font-size:15px}
+#shell .dailyPage .yes b{color:#09865e}
+#shell .dailyPage .no b{color:#c63340}
+#shell .dailyPage .summaryBox{text-align:center;margin-top:20px;padding:24px 15px}
+#shell .dailyPage .summaryBox b{font-size:17px}
+#shell .dailyPage .summaryBox button+button{color:#066de0;background:#eff5ff}
+#shell .dailyPage .yourAnswer{display:block;font-size:14px;color:#657287;margin-top:12px}
+#shell .dailyPage .studyTips{font-size:13px;line-height:1.75;margin:16px 3px 0;color:#697488}
+#shell .dailyPage .studyTips summary{cursor:pointer}
+@media(max-width:360px),(max-height:690px){
+ #shell #page.dailyPage{padding:12px}
+ #shell .dailyPage .dailyNav{margin-top:12px}
+ #shell .dailyPage .askBox{padding:14px 10px}
+ #shell .dailyPage .exerciseBlock{margin-top:5px}
+ #shell .dailyPage .stepRow,#shell .dailyPage .scaleRow{margin-top:12px;gap:7px}
+ #shell .dailyPage .stepRow b,#shell .dailyPage .scaleRow b,#shell .dailyPage .fillSlot{font-size:21px;line-height:39px;margin-top:4px}
+ #shell .dailyPage .quick button{min-height:62px}
+ #shell .dailyPage .response{margin-top:10px}
+ #shell .dailyPage .notePad button{font-size:17px;height:45px}
+ #shell .dailyPage .action{margin-top:10px;min-height:43px}
+ #shell .dailyPage .noteEdit select{font-size:14px}
+ #shell .dailyPage .askBox svg{max-height:100px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #shell #page.dailyPage{display:grid;grid-template-columns:minmax(85px,15%) 1fr;grid-template-rows:auto 1fr;align-content:start;gap:3px 14px;padding:10px 14px}
+ #shell .dailyPage .quick{grid-row:1/3}
+ #shell .dailyPage .quick button{min-height:45px;aspect-ratio:auto}
+ #shell .dailyPage .dailyNav{margin:0}
+ #shell .dailyPage .exerciseBlock{margin-top:0}
+ #shell .dailyPage .exerciseBody{grid-template-columns:1fr 1.15fr}
+ #shell .dailyPage .notePad{gap:3px}
+ #shell .dailyPage .notePad button{font-size:16px}
+ #shell .dailyPage .askBox b{font-size:14px}
+ #shell .dailyPage .noteEdit select{padding:0 2px;font-size:12px}
+ #shell .dailyPage .response{margin:0}
+ #shell .dailyPage .response .keys button{font-size:11px}
+}
+</style>
+<style>
+#shell .hintBtn{display:block;padding:11px 14px;margin:6px auto 0;font-size:14px;color:#0874ea}
+.hintPanel{display:block;background:#e7f1ff;color:#275d97;border-radius:15px;padding:12px;text-align:center;font-size:13px;line-height:1.55;margin-top:12px}
+.fourPicks,.metricStrip{display:flex;justify-content:space-between;gap:7px;text-align:center}
+#shell .fourPicks button{margin-top:10px;background:#fff;color:#1a5aaf;font-size:18px;flex:1;border-radius:10px;height:43px;padding:0}
+#shell .dailyPage .explain .pianoMap,.chordKeys{display:flex;position:relative;height:100px;margin:13px 0 7px;isolation:isolate}
+#shell .dailyPage .explain .pianoMap span,#shell .chordKeys button{display:flex;align-items:flex-end;justify-content:center;flex:1;border-radius:0 0 5px 5px;border:1px solid #c6d0db;background:white;color:#455061;font-size:12px;padding:0 0 8px;margin:0 -1px 0 0}
+#shell .dailyPage .explain .pianoMap .ebony,#shell .chordKeys button.blackKey{position:absolute;top:0;height:60%;background:#222936;color:white;width:6.2%;z-index:1;border-color:#222936;font-size:10px}
+#shell .dailyPage .explain .pianoMap .markKey,#shell .chordKeys button[aria-pressed=true]{color:#065bae;background:#d4eaff;border-color:#1381ff}
+#shell .dailyPage .explain .pianoMap .ebony.markKey,#shell .chordKeys button.blackKey[aria-pressed=true]{background:#087afa;color:white;border-color:#087afa}
+#shell .dailyPage .chordKeys{height:132px}
+.chordLabel{display:block;margin:10px auto 0;font-size:13px;color:#687387}
+.analysisPanel{display:block;background:white;border-radius:20px;padding:17px 14px 11px}
+.metricStrip span{flex:1;font-size:12px;color:#6a7080}
+.metricStrip b{display:block;font-size:18px;margin-top:4px;color:#121a2a}
+.metricStrip span:first-child b{color:#087afa}
+.topicGrid{display:grid;grid-template-columns:1.38fr 1fr .9fr .98fr;text-align:right;align-items:center;border-top:1px solid #f1f3f7;gap:3px;padding:10px 0;font-size:13px}
+.topicGrid span:first-child{text-align:left}
+.topicGrid.colHead{border:0;margin-top:8px;color:#737c89;font-size:12px}
+.analysisPanel .recordNote{margin-bottom:2px}
+#shell .dailyPage .studyTips{margin-top:10px}
+#shell .dailyPage .response .keys{margin-bottom:4px}
+#shell #offlineBadge{font-size:12px;color:#747b86;margin-top:15px;text-align:center;display:block}
+@media(max-width:360px){.topicGrid,.topicGrid.colHead,.metricStrip span{font-size:11px}.metricStrip b{font-size:16px}.analysisPanel{padding:14px 10px}}
+</style>
+<div id="studio" hidden style="padding:0;border-radius:0">
+<span class="barWrap">
+<span class="w stTop">
+<button onclick="reader.exit()" aria-label="返回曲目目录"><svg class="sIcon" viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg><span>目录</span></button>
+<b id="scoreTitle"></b>
+<button onclick="reader.restart()" aria-label="从头练习"><svg class="sIcon" viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8.5 8.5 0 1 1 2 7"/></svg><span>重练</span></button>
+</span>
+<span class="w stControls">
+<span class="hands" aria-label="练习声部"><button data-hand="1">左手</button><button data-hand="0">右手</button><button data-hand="2">双手</button></span>
+<span class="speeds"><span class="bpmAdjust">
+<button aria-label="减慢" onclick="reader.speed(-1)">−</button>
+<output id="speedRead" title="上下拖动调速"></output>
+<button aria-label="加快" onclick="reader.speed(1)">+</button>
+</span><button id="pulseBtn" aria-label="开启节拍器" onclick="reader.pulse()"><span class="pulse"></span><span class="pulseLabel">节拍器</span></button></span>
+</span></span>
+<span class="scrollPane"><span class="paper"><span id="systems"></span>
+<span class="source">F. Beyer · Op. 101 · 1850　/　练习版重排，按起音间隔简化时值</span></span></span>
+<span class="dock">
+<span class="progressTrack"><span id="progressFill"></span></span>
+<span class="w">
+<span class="statusRow"><span class="barCount"></span><span class="statusText" role="status"></span><span class="scoreSide"><span class="scorePct"></span><button id="keysToggle" aria-label="收起键盘" title="收起键盘"><svg class="sIcon" viewBox="0 0 24 24"><rect x="1.5" y="3" width="21" height="13" rx="2"/><path d="M6.8 4v12M12 4v12M17.2 4v12M8 19l4 3 4-3"/></svg></button></span></span>
+<span class="board"></span>
+<span class="boardLegend"></span>
+<span class="finishBox" hidden><button onclick="reader.restart()">再练一次</button><button onclick="reader.exit()">返回目录</button></span>
+</span></span>
+</div>
+
+
+<script>
+const fullScores={"11:3":[[[0.0,72],[4.0,74],[8.0,76],[12.0,77],[16.0,79],[20.0,77],[24.0,76],[28.0,74],[32.0,72],[36.0,74],[40.0,76],[44.0,77],[48.0,79],[52.0,77],[56.0,76],[60.0,74],[64.0,72]],[[0.0,60],[4.0,62],[8.0,64],[12.0,65],[16.0,67],[20.0,65],[24.0,64],[28.0,62],[32.0,60],[36.0,62],[40.0,64],[44.0,65],[48.0,67],[52.0,65],[56.0,64],[60.0,62],[64.0,60]]],"11:4":[[[0.0,72],[2.0,74],[4.0,76],[6.0,77],[8.0,79],[10.0,77],[12.0,76],[14.0,74],[16.0,72],[18.0,74],[20.0,76],[22.0,77],[24.0,79],[26.0,77],[28.0,76],[30.0,74],[32.0,72],[34.0,76],[36.0,79],[38.0,76],[40.0,72]],[[0.0,60],[2.0,62],[4.0,64],[6.0,65],[8.0,67],[10.0,65],[12.0,64],[14.0,62],[16.0,60],[18.0,62],[20.0,64],[22.0,65],[24.0,67],[26.0,65],[28.0,64],[30.0,62],[32.0,60],[34.0,64],[36.0,67],[38.0,64],[40.0,60]]],"11:5":[[[0.0,72],[3.0,74],[4.0,76],[7.0,77],[8.0,79],[11.0,77],[12.0,76],[15.0,74],[16.0,72],[19.0,74],[20.0,76],[23.0,77],[24.0,79],[27.0,77],[28.0,76],[31.0,74],[32.0,72],[35.0,76],[36.0,79],[39.0,76],[40.0,72],[42.0,79],[44.0,72]],[[0.0,60],[3.0,62],[4.0,64],[7.0,65],[8.0,67],[11.0,65],[12.0,64],[15.0,62],[16.0,60],[19.0,62],[20.0,64],[23.0,65],[24.0,67],[27.0,65],[28.0,64],[31.0,62],[32.0,60],[35.0,64],[36.0,67],[39.0,64],[40.0,60],[42.0,67],[44.0,60]]],"11:6":[[[0.0,72],[2.0,74],[3.0,76],[5.0,77],[6.0,79],[8.0,77],[9.0,76],[11.0,74],[12.0,72],[14.0,74],[15.0,76],[17.0,77],[18.0,79],[20.0,77],[21.0,76],[23.0,74],[24.0,72],[27.0,79],[30.0,72]],[[0.0,60],[2.0,62],[3.0,64],[5.0,65],[6.0,67],[8.0,65],[9.0,64],[11.0,62],[12.0,60],[14.0,62],[15.0,64],[17.0,65],[18.0,67],[20.0,65],[21.0,64],[23.0,62],[24.0,60],[27.0,67],[30.0,60]]],"11:7":[[[0.0,72],[1.0,74],[2.0,76],[3.0,77],[4.0,79],[5.0,77],[6.0,76],[7.0,74],[8.0,72],[9.0,74],[10.0,76],[11.0,77],[12.0,79],[13.0,77],[14.0,76],[15.0,74],[16.0,72],[17.0,76],[18.0,79],[19.0,76],[20.0,72],[25.0,76],[26.0,79],[27.0,76],[28.0,72]],[[0.0,60],[1.0,62],[2.0,64],[3.0,65],[4.0,67],[5.0,65],[6.0,64],[7.0,62],[8.0,60],[9.0,62],[10.0,64],[11.0,65],[12.0,67],[13.0,65],[14.0,64],[15.0,62],[16.0,60],[20.0,60],[21.0,64],[22.0,67],[23.0,64],[24.0,60],[25.0,64],[26.0,67],[27.0,64],[28.0,60]]],"11:8":[[[0.0,72],[1.0,76],[2.0,72],[3.0,76],[4.0,79],[5.0,72],[6.0,72],[7.0,72],[8.0,74],[9.0,74],[10.0,74],[11.0,74],[12.0,76],[13.0,76],[14.0,76],[15.0,76],[16.0,72],[17.0,76],[18.0,72],[19.0,76],[20.0,79],[21.0,72],[22.0,72],[23.0,72],[24.0,74],[25.0,74],[26.0,76],[27.0,74],[28.0,72],[29.0,76],[30.0,72],[32.0,79],[33.0,74],[34.0,74],[35.0,74],[36.0,76],[37.0,72],[38.0,72],[39.0,72],[40.0,79],[41.0,74],[42.0,74],[43.0,74],[44.0,76],[45.0,72],[46.0,76],[47.0,74],[48.0,72],[49.0,76],[50.0,72],[51.0,76],[52.0,79],[53.0,72],[54.0,72],[55.0,72],[56.0,74],[57.0,74],[58.0,76],[59.0,74],[60.0,72],[61.0,76],[62.0,72]],[[0.0,67],[4.0,67],[8.0,67],[12.0,67],[16.0,67],[20.0,67],[24.0,67],[26.0,67],[28.0,67],[32.0,67],[36.0,67],[40.0,67],[44.0,67],[46.0,67],[48.0,67],[52.0,67],[56.0,67],[58.0,67],[60.0,67]]],"11:9":[[[0.0,72],[3.0,76],[4.0,74],[5.0,72],[6.0,74],[9.0,79],[12.0,72],[15.0,76],[16.0,74],[17.0,72],[18.0,74],[21.0,74],[22.0,76],[23.0,74],[24.0,72],[27.0,76],[28.0,74],[29.0,72],[30.0,74],[33.0,79],[36.0,72],[39.0,76],[40.0,74],[41.0,72],[42.0,74],[44.0,79],[45.0,72],[48.0,74],[51.0,79],[54.0,72],[57.0,76],[60.0,74],[63.0,79],[66.0,72],[69.0,74],[70.0,76],[71.0,74],[72.0,72],[75.0,76],[76.0,74],[77.0,72],[78.0,74],[81.0,79],[84.0,72],[87.0,76],[88.0,74],[89.0,72],[90.0,74],[92.0,79],[93.0,72]],[[0.0,67],[1.0,67],[2.0,67],[3.0,67],[6.0,67],[7.0,67],[8.0,67],[9.0,67],[10.0,67],[11.0,67],[12.0,67],[13.0,67],[14.0,67],[15.0,67],[18.0,67],[19.0,67],[20.0,67],[21.0,67],[24.0,67],[25.0,67],[26.0,67],[27.0,67],[30.0,67],[31.0,67],[32.0,67],[33.0,67],[34.0,67],[35.0,67],[36.0,67],[37.0,67],[38.0,67],[39.0,67],[42.0,67],[43.0,67],[44.0,67],[45.0,67],[46.0,67],[47.0,67],[48.0,67],[49.0,67],[50.0,67],[51.0,67],[52.0,67],[53.0,67],[54.0,67],[55.0,67],[56.0,67],[57.0,67],[58.0,67],[59.0,67],[60.0,67],[61.0,67],[62.0,67],[63.0,67],[64.0,67],[65.0,67],[66.0,67],[67.0,67],[68.0,67],[69.0,67],[72.0,67],[73.0,67],[74.0,67],[75.0,67],[78.0,67],[79.0,67],[80.0,67],[81.0,67],[82.0,67],[83.0,67],[84.0,67],[85.0,67],[86.0,67],[87.0,67],[90.0,67],[91.0,67],[92.0,67],[93.0,67]]],"11:11":[[[0.0,72],[2.0,76],[4.0,72],[6.0,76],[8.0,74],[10.0,72],[11.0,74],[12.0,76],[14.0,76],[15.0,74],[16.0,72],[18.0,76],[20.0,72],[22.0,76],[24.0,74],[26.0,76],[27.0,74],[28.0,72],[32.0,74],[34.0,72],[35.0,74],[36.0,76],[38.0,72],[40.0,74],[42.0,72],[43.0,74],[44.0,76],[46.0,74],[48.0,72],[50.0,76],[52.0,72],[54.0,76],[56.0,74],[58.0,76],[59.0,74],[60.0,72]],[[0.0,64],[2.0,67],[4.0,64],[6.0,67],[8.0,65],[10.0,64],[11.0,65],[12.0,67],[14.0,67],[15.0,65],[16.0,64],[18.0,67],[20.0,64],[22.0,67],[24.0,65],[26.0,67],[27.0,65],[28.0,64],[32.0,65],[34.0,64],[35.0,65],[36.0,67],[38.0,64],[40.0,65],[42.0,64],[43.0,65],[44.0,67],[46.0,65],[48.0,64],[50.0,67],[52.0,64],[54.0,67],[56.0,65],[58.0,67],[59.0,65],[60.0,64]]],"11:12":[[[0.0,72],[1.0,74],[2.0,76],[3.0,77],[4.0,79],[5.0,77],[6.0,76],[7.0,74],[8.0,72],[9.0,74],[10.0,76],[11.0,77],[12.0,79],[13.0,77],[14.0,76],[15.0,74],[16.0,72],[17.0,74],[18.0,76],[19.0,77],[20.0,79],[21.0,77],[22.0,76],[23.0,74],[24.0,76],[25.0,72],[26.0,76],[27.0,74],[28.0,72],[32.0,72],[33.0,74],[34.0,76],[35.0,77],[36.0,79],[37.0,77],[38.0,76],[39.0,74],[40.0,72],[41.0,74],[42.0,76],[43.0,77],[44.0,79],[45.0,77],[46.0,76],[47.0,74],[48.0,72],[49.0,74],[50.0,76],[51.0,77],[52.0,79],[53.0,77],[54.0,76],[55.0,74],[56.0,76],[57.0,72],[58.0,76],[59.0,74],[60.0,72]],[[0.0,60],[4.0,67],[8.0,60],[12.0,67],[16.0,60],[20.0,67],[24.0,60],[26.0,67],[28.0,60],[32.0,60],[36.0,67],[40.0,60],[44.0,67],[48.0,60],[52.0,67],[56.0,60],[58.0,67],[60.0,60]]]}
+const reader=(()=>{
+ const root=document.getElementById('studio'),find=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)]
+ const systems=find('#systems'),scroll=find('.scrollPane'),board=find('.board'),status=find('.statusText'),tempoBox=find('#speedRead'),pulseButton=find('#pulseBtn')
+ const keysWhite=[60,62,64,65,67,69,71,72,74,76,77,79],letters=['A','S','D','F','G','H','J','K','L',';',"'",'↵']
+ const pitch=n=>'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[n%12]+(Math.floor(n/12)-1)
+ const notePos=n=>[0,0,1,1,2,3,3,4,4,5,5,6][n%12]+(Math.floor(n/12)-5)*7
+ let tracks,beats,measureCount,scoreId,part=2,times=[],at=0,ok=new Set(),bad=-1,miss=-1,tries=0,hits=0,finished=false,visible=false,prev,sysWidth=0,restoreScroll=false
+ const hideButton=find('#keysToggle')
+ function keyboard(show){
+  find('.dock').classList.toggle('minimal',!show)
+  hideButton.setAttribute('aria-expanded',String(show))
+  hideButton.title=show?'收起键盘':'展开键盘'
+  hideButton.setAttribute('aria-label',hideButton.title)
+  if(visible)follow(false)
+ }
+ hideButton.onclick=()=>keyboard(find('.dock').classList.contains('minimal'))
+ keyboard(true)
+ const use=h=>part===2||part===h
+ const time=()=>times[at]
+ const nowNotes=()=>tracks.map((tr,h)=>use(h)?tr.find(n=>n.t===time()):null).filter(Boolean)
+ const remaining=()=>nowNotes().filter(n=>!ok.has(n.h))
+ const startOfBar=()=>Math.floor((time()??0)/beats)
+ const sourceTitle=()=>('拜厄 · 第 '+scoreId.split(':')[1]+' 条')
+ function makeTimes(){times=[...new Set(tracks.flatMap((tr,h)=>use(h)?tr.map(n=>n.t):[]))].sort((a,b)=>a-b)}
+ function prepare(){
+  beats=['11:6','11:9'].includes(scoreId)?3:4
+  const raw=fullScores[scoreId]
+  measureCount=1+Math.floor(Math.max(...raw.flat().map(x=>x[0]))/beats)
+  tracks=raw.map((tr,h)=>tr.map(([t,n],i)=>({t,n,h,len:Math.min(beats-t%beats,(tr[i+1]?.[0]??measureCount*beats)-t)})))
+  makeTimes()
+ }
+ function open(){
+  if(visible&&scoreId===id)return
+  if(visible){const requested=id;close();id=requested}
+  prev={speed:b,meter:meter.value,count:countdown.value,elapsed:elapsedMs}
+  if(run)togglePlay()
+  keyboard(true)
+  leaveSession()
+  if(scoreId!==id||finished){at=tries=hits=0;part=2;ok.clear();miss=bad=-1;finished=false}
+  scoreId=id;prepare();pos=at
+  begin(id)
+  visible=true;root.hidden=false;document.body.classList.add('studying')
+  document.title=sourceTitle()+' · 跟练'
+  find('#scoreTitle').textContent='拜厄 Op. 101 · 第 '+scoreId.split(':')[1]+' 条'
+  meter.value=beats+'/4';meter.onchange();countdown.value='0';countdown.onchange()
+  set(Number(tempoBox.dataset.speed)||72)
+  find('.pulse').innerHTML='<span></span>'.repeat(beats)
+  speed(0);draw();paint();pulseUI();scroll.scrollTop=0;follow(false)
+ }
+ function close(){
+  if(!visible)return
+  if(run)togglePlay()
+  leaveSession()
+  set(prev.speed);meter.value=prev.meter;meter.onchange();countdown.value=prev.count;countdown.onchange();elapsedMs=prev.elapsed;displayTime()
+  visible=false;root.hidden=true;document.body.classList.remove('studying');document.title='练琴'
+  if(finished)pos=0
+  backToBook()
+ }
+ function exit(){if(location.hash.startsWith('#practice/'))history.replaceState(null,'','#directory');close()}
+ function pulseUI(){
+  pulseButton.setAttribute('aria-pressed',String(run))
+  pulseButton.setAttribute('aria-label',run?'暂停节拍器':'开启节拍器')
+  find('.pulseLabel').textContent=run?'暂停':'节拍器'
+  all('.pulse span').forEach((el,i)=>el.classList.toggle('lit',run&&dots.children[i]?.classList.contains('on')))
+ }
+ new MutationObserver(()=>{if(visible)pulseUI()}).observe(dots,{childList:true})
+ function pulse(){if(finished)return;togglePlay();pulseUI()}
+ function speed(d){set(b+d);tempoBox.dataset.speed=b;tempoBox.innerHTML=b+' <small>BPM</small>';if(run)next=Math.min(next,ctx.currentTime+60/b)}
+ let y0,s0
+ tempoBox.onpointerdown=e=>{tempoBox.setPointerCapture(e.pointerId);y0=e.clientY;s0=b}
+ tempoBox.onpointermove=e=>{if(tempoBox.hasPointerCapture(e.pointerId))speed(s0+Math.round((y0-e.clientY)/2)-b)}
+ function change(h){
+  if(part===h)return
+  let old=time()??0;part=h;makeTimes();at=times.findIndex(t=>t>=old)
+  if(at<0)at=times.length-1
+  resetStep()
+ }
+ function resetStep(){
+  if(finished){begin(id);finished=false;tries=hits=0}
+  pos=at;ok.clear();miss=bad=-1;paint();follow(false)
+ }
+ function restart(){at=tries=hits=0;beat=0;resetStep();scroll.scrollTop=0}
+ function jump(k){at=times.findIndex(t=>t>=k*beats);if(at<0)at=times.length-1;resetStep()}
+ function note(n,x,y0){
+  const y=y0+50-notePos(n.n)*5,down=y<=y0+20
+  let s='<g class="note" data-t="'+n.t+'" data-h="'+n.h+'" transform="translate('+x+' '+y+')">'
+  for(let v=y0-10;v>=y;v-=10)s+='<path d="M-10 '+(v-y)+'h20" stroke="currentColor" stroke-width="1.35"/>'
+  for(let v=y0+50;v<=y;v+=10)s+='<path d="M-10 '+(v-y)+'h20" stroke="currentColor" stroke-width="1.35"/>'
+  if(n.len===4)s+='<path fill="currentColor" fill-rule="evenodd" d="M-8 0a8 5.3 0 1 0 16 0a8 5.3 0 1 0-16 0M-3.5 1.4a4.35 3.1 59 1 0 7-2.8a4.35 3.1 59 1 0-7 2.8"/>'
+  else{
+   s+='<path stroke="currentColor" stroke-width="1.45" d="M'+(down?'-5.6 1v32':'5.6 -1v-32')+'"/>'
+   s+='<ellipse rx="6.75" ry="4.55" transform="rotate(-24)" fill="currentColor"/>'
+   if(n.len>1)s+='<ellipse rx="5.3" ry="2.2" transform="rotate(-29)" fill="white"/>'
+   if(n.len===3)s+='<circle cx="11.5" cy="'+((y-y0)%10===0?-5:0)+'" r="1.9" fill="currentColor"/>'
+  }
+  return s+'</g>'
+ }
+ function clef(y){
+  return '<g transform="translate(33 '+(y+30)+')" fill="#20222a"><path fill-rule="evenodd" d="M2 9C-13 10 -20 -3 -13 -15C-9 -22 -1 -27 4 -34C8 -39 10 -44 8 -48C2 -46 -1 -38 0 -30L7 10C10 26 3 30 -5 27C-11 25 -12 16 -6 15A4.4 4.4 0 1 1 -6 24C-1 29 7 25 5 11L-2 -28C-5 -43 1 -52 7 -55C17 -43 11 -28 1 -20C-8 -12 -15 -6 -11 2C-7 10 8 11 10 1C12 -10 -3 -11 -4 -2Q-4.5 2 -1 4Q-9 2 -7 -6C-4 -17 13 -15 14 -3C15 4 9 9 2 9Z"/></g>'
+ }
+ function draw(){
+  const real=systems.clientWidth;sysWidth=real
+  const spread=scoreId==='11:3'?1.72:['11:4','11:5','11:6'].includes(scoreId)?1.2:1
+  let count=Math.min(6,Math.max(2,Math.floor((real+40)*spread/207)))
+  if(measureCount===17&&real>=780)count=6
+  const rows=Math.ceil(measureCount/count),per=Math.floor(measureCount/rows),rem=measureCount%rows
+  let html='',m=0
+  for(let line=0;line<rows;line++){
+   const fit=real>680&&innerHeight>=900?Math.min(1.22,rows*210/(innerHeight-410)):1;const length=per+(line<rem?1:0),end=m+length,w=Math.max(real,410,real*fit),offset=line===0?83:60
+   const bw=(w-offset-12)/length,bases=[35,135]
+   let deco='',events='',touch='',hilite=''
+   for(const [h,y] of bases.entries()){
+    deco+=series(5,j=>'<path d="M14 '+(y+j*10)+'H'+(w-10)+'" stroke="#555b65" stroke-width="1"/>')+clef(y)
+    if(!line)deco+='<g font-family="Georgia,serif" font-size="25" font-weight="bold" fill="#191d24" text-anchor="middle"><text x="64" y="'+(y+19)+'">'+beats+'</text><text x="64" y="'+(y+39)+'">4</text></g>'
+   }
+   deco+='<path fill="#21252c" d="M11 34C-8 57 18 92 2 105C18 118 -8 153 11 176C-1 149 23 119 4 105C23 91 -1 61 11 34"/><path d="M14 35V175" stroke="#191d23" stroke-width="1.6"/>'
+   for(let j=m;j<end;j++){
+    const bx=offset+(j-m)*bw,bt=j*beats
+    const coord=t=>bx+Math.min(30,bw*.2)+(bw-Math.min(35,bw*.22))*(t-bt)/beats
+    deco+='<text x="'+(bx+1)+'" y="18" font-size="13" font-family="Arial" fill="#858d9d">'+(j+1)+'</text><path d="M'+(bx+bw)+' 35V175" stroke="#22252c" stroke-width="'+(j+1===measureCount?4:1.1)+'"/>'
+    if(j+1===measureCount)deco+='<path d="M'+(bx+bw-6)+' 35V175" stroke="#22252c" stroke-width="1.25"/>'
+    for(let k=bt;k<bt+beats;k++)hilite+='<rect class="cue" data-t="'+k+'" x="'+(coord(k)-13)+'" y="23" width="26" height="170" rx="9"/>'
+    for(const [h,tr] of tracks.entries())for(const n of tr)if(n.t>=bt&&n.t<bt+beats)events+=note(n,coord(n.t),bases[h])
+    if(scoreId==='11:7'&&j===6)events+='<path d="M'+(coord(bt)-3)+' 44l6 9-5 8 6 6q-9 -5 -7 4q-6 -7 1 -8l-4 -5 6 -8z" fill="#242730"/>'
+    touch+='<rect data-bar="'+j+'" x="'+bx+'" y="6" width="'+bw+'" height="192" class="barTarget"><title>跳到第 '+(j+1)+' 小节</title></rect>'
+   }
+   html+='<svg class="system" aria-label="第 '+(m+1)+' 至 '+end+' 小节" viewBox="0 0 '+w+' 210">'+hilite+deco+events+touch+'</svg>'
+   m=end
+  }
+  systems.innerHTML=html
+ }
+ function paint(){
+  const todo=remaining(),cur=time(),wrong=bad>=0
+  all('[data-hand]').forEach(el=>el.setAttribute('aria-pressed',String(+el.dataset.hand===part)))
+  all('.note').forEach(el=>{
+   const h=+el.dataset.h,t=+el.dataset.t
+   const state=!use(h)?'silent':finished||t<cur||t===cur&&ok.has(h)?'passed':t===cur?(h===miss?'missed':'nextNote'):''
+   el.setAttribute('class','note '+state)
+  })
+  all('.cue').forEach(el=>el.setAttribute('class','cue'+(+el.dataset.t===cur&&!finished?' here'+(wrong?' wrong':''):'')))
+  find('#progressFill').style.width=100*at/times.length+'%'
+  find('.barCount').textContent=(finished?measureCount:startOfBar()+1)+' / '+measureCount+' 小节'
+  find('.scorePct').textContent=(root.clientWidth<380?'':'正确率 ')+pct(hits,tries)
+  const pending=todo.map(n=>n.n).sort((a,b)=>a-b).map(pitch).join(' + ')
+  status.textContent=finished?'已完成 · '+hits+' / '+tries+' 次正确':wrong?'弹了 '+pitch(bad)+'，请弹 '+pending:ok.size?'还需 '+pending:'请弹 '+pending
+  status.className='statusText'+(wrong?' error':finished||ok.size?' good':'')
+  board.hidden=finished;find('.finishBox').hidden=!finished;find('.boardLegend').hidden=finished
+  pulseButton.disabled=finished;hideButton.hidden=finished
+  find('.boardLegend').textContent=part===2?'双手可分次按下 · 点击小节可跳转':'灰色声部无需弹奏 · 点击小节可跳转'
+  all('[data-key]').forEach(el=>{
+   const n=+el.dataset.key
+   el.classList.toggle('bad',n===bad)
+   el.classList.toggle('required',todo.some(a=>a.n===n))
+   el.classList.toggle('held',nowNotes().some(a=>a.n===n&&ok.has(a.h)))
+  })
+ }
+ function follow(smooth=true){
+  const line=find('.cue.here')?.closest('svg')
+  if(!line)return
+  const view=scroll.getBoundingClientRect(),r=line.getBoundingClientRect()
+  if(r.bottom>view.bottom+1||r.top<view.top-1)scroll.scrollTo({top:scroll.scrollTop+r.top-view.top-10,behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'})
+ }
+ function hit(n){
+  if(!visible||finished)return
+  let todo=remaining(),matched=todo.find(a=>a.n===n)
+  if(nowNotes().some(a=>a.n===n&&ok.has(a.h)))return
+  logAnswer(!!matched);tries++
+  if(!matched){bad=n;miss=todo.sort((a,b)=>Math.abs(a.n-n)-Math.abs(b.n-n))[0].h;paint();follow();return}
+  hits++;ok.add(matched.h);bad=miss=-1
+  if(remaining().length===0){
+   at++;pos=at;ok.clear()
+   if(at===times.length){finished=true;if(run)togglePlay();leaveSession();pos=0}
+  }
+  paint();follow()
+ }
+ board.innerHTML=keysWhite.map((n,i)=>'<button data-key="'+n+'" aria-label="'+pitch(n)+'">'+pitch(n)+'<kbd>'+letters[i]+'</kbd></button>'+(i<11&&keysWhite[i+1]-n===2?'<button class="accidental" data-key="'+(n+1)+'" aria-label="'+pitch(n+1)+'" style="left:'+((i+1)*100/12-2.55)+'%"></button>':'')).join('')
+ board.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-key]');if(el&&e.button===0){e.preventDefault();hit(+el.dataset.key)}})
+ board.addEventListener('click',e=>{const el=e.target.closest('[data-key]');if(el&&e.detail===0)hit(+el.dataset.key)})
+ all('[data-hand]').forEach(el=>el.onclick=()=>change(Number(el.dataset.hand)))
+ systems.addEventListener('click',e=>{const r=e.target.closest('[data-bar]');if(r)jump(Number(r.dataset.bar))})
+ window.addEventListener('keydown',e=>{
+  if(!visible||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return
+  if(e.key==='Escape'){exit();return}
+  if(e.key==='Enter'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
+  const idx=['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon','Quote','Enter'].indexOf(e.code)
+  if(idx>=0){e.preventDefault();hit(keysWhite[idx])}
+ })
+ new ResizeObserver(()=>{if(visible&&systems.clientWidth!==sysWidth){draw();paint();follow(false)}}).observe(systems)
+ return {open,exit,close,speed,pulse,restart,get visible(){return visible}}
+})()
+function openLink(){
+ const key=location.hash.match(/^#practice\/(11:\d+)$/)?.[1]
+ if(key&&fullScores[key]){id=key;book=browse=0;chosen=defaults[0]=Number(key.split(':')[1]);reader.open()}
+ else if(reader.visible)reader.close()
+}
+window.addEventListener('hashchange',openLink)
+
+
+go(0)
+openLink()
+</script>
+<script>
+var offlineState='正在准备离线资源'
+function updateBadge(){const el=document.getElementById('offlineBadge');if(el)el.textContent=offlineState}
+if('serviceWorker' in navigator && window.isSecureContext){
+ navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(async reg=>{
+  await navigator.serviceWorker.ready;offlineState='已可离线练习';updateBadge()
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)reg.update().catch(()=>{})})
+ }).catch(()=>{offlineState='未完成离线缓存，请联网重新打开';updateBadge()})
+}else{offlineState='当前浏览器或地址不支持离线缓存';updateBadge()}
+</script></body></html>
