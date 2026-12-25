@@ -240,7 +240,48 @@ function go(i){
  if(i===3)records()
 }
 
-const names='C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' '),nameOf=n=>names[n%12]+(Math.floor(n/12)-1)
+const names='C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')
+const groups=['大字二组','大字一组','大字组','小字组','小字一组','小字二组','小字三组','小字四组','小字五组']
+const suffix=['₂','₁','','','¹','²','³','⁴','⁵']
+const groupedNote=(o,letter,accidental='')=>accidental+(o<3?letter:letter.toLowerCase())+suffix[o]
+function nameOf(n){
+ const [letter,accidental]=names[n%12]
+ return groupedNote(Math.floor(n/12)-1,letter,accidental)
+}
+
+// Local, touch-activated piano voice. The upper partials fade before the strings.
+let pianoBus, waves
+function soundNote(n){
+ if(!Number.isFinite(n)||n<21||n>108)return
+ try{
+  const Audio=window.AudioContext||window.webkitAudioContext
+  if(!Audio)return
+  if(!ctx||ctx.state==='closed'){ctx=new Audio({latencyHint:'interactive'});pianoBus=null}
+  if(ctx.state!=='running')ctx.resume().catch(()=>{})
+  if(!pianoBus){
+   pianoBus=ctx.createDynamicsCompressor()
+   pianoBus.threshold.value=-13;pianoBus.ratio.value=5;pianoBus.attack.value=.003
+   pianoBus.connect(ctx.destination)
+   waves=[[0,1,.46,.19,.08,.04,.03],[0,0,.16,.4,.28,.24,.18,.04,.09,.045,.02]].map(a=>
+    ctx.createPeriodicWave(new Float32Array(a.length),new Float32Array(a)))
+  }
+  const f=440*2**((n-69)/12),t=ctx.currentTime
+  const decay=Math.max(.55,1.65-(n-50)*.021)
+  function voice(wave,hz,level,duration){
+   const osc=ctx.createOscillator(),amp=ctx.createGain()
+   osc.setPeriodicWave(wave);osc.frequency.value=hz
+   amp.gain.setValueAtTime(0,t)
+   amp.gain.linearRampToValueAtTime(level,t+.005)
+   amp.gain.exponentialRampToValueAtTime(level*.38,t+duration*.16)
+   amp.gain.exponentialRampToValueAtTime(.0001,t+duration)
+   osc.connect(amp).connect(pianoBus)
+   osc.start(t);osc.stop(t+duration+.01)
+  }
+  voice(waves[0],f,.32,decay)
+  voice(waves[0],f*1.0008,.09,decay*.8)
+  if(f<2400)voice(waves[1],f*1.001,.12,decay*.28)
+ }catch(e){console.warn('暂时无法播放琴音',e)}
+}
 function staff(ns,active=-1){
 let s='<svg viewBox="0 -35 320 189">'+[50,62,74,86,98].map(y=>`<path d="M0 ${y}H320" stroke="#a1a6ae"/>`).join('')+'<text x="3" y="98" font-size="64" font-family="Segoe UI Symbol,serif">𝄞</text>'
 ns.forEach((n,j)=>{let x=45+(j+.5)*270/ns.length,y=110-6*(7*(Math.floor(n/12)-5)+[0,0,1,1,2,3,3,4,4,5,5,6][n%12]),c=j===active?'#007aff':j<active?'#15ab72':'#212630'
@@ -248,7 +289,7 @@ if(j===active)s+=`<rect x="${x-18}" y="5" width="36" height="135" rx="12" fill="
 for(let l=38;l>=y;l-=12)s+=`<path d="M${x-13} ${l}h26" stroke="black"/>`
 for(let l=110;l<=y;l+=12)s+=`<path d="M${x-13} ${l}h26" stroke="black"/>`
 s+=`<g fill="${c}"><ellipse cx="${x}" cy="${y}" rx="8" ry="5.6" transform="rotate(-20 ${x} ${y})"/><path d="M${x+(y<74?-7:7)} ${y}v${y<74?32:-32}" stroke="${c}" stroke-width="2"/>${names[n%12].length>1?'<text x="'+(x-21)+'" y="'+(y+6)+'">♯</text>':''}</g>`});return s+'</svg>'}
-function keys(n){let base=n-n%12;return '<span class="keys">'+[0,2,4,5,7,9,11].map((d,i)=>`<button onclick="answer(${base+d})">${nameOf(base+d)}</button>`+([2,6].includes(i)?'':`<button aria-label="${nameOf(base+d+1)}" class="black" style="left:${(i+1)*100/7-4.5}%" onclick="answer(${base+d+1})"></button>`)).join('')+'</span>'}
+function keys(n){let base=n-n%12;return '<span class="keys">'+[0,2,4,5,7,9,11].map((d,i)=>`<button onclick="answer(${base+d})">${nameOf(base+d)}</button>`+([2,6].includes(i)?'':`<button aria-label="${nameOf(base+d+1)}" class="black" style="left:${(i+1)*100/7-4.5}%" onclick="answer(${base+d+1})">${nameOf(base+d+1)}</button>`)).join('')+'</span>'}
 let expected
 function lesson(){
  if(fullScores[id]){location.hash='practice/'+id;reader.open();return}
@@ -263,6 +304,7 @@ function lesson(){
 const questions=[['四分音符在 4/4 拍中占几拍？','1 拍','2 拍','4 拍'],['G 大调的调号是什么？','升 F','降 B','升 C'],['C 大三和弦由哪些音组成？','C E G','C E♭ G','C F A'],['一个八度包含几个半音？','12','7','8']]
 function answer(v){
  if(mode>=0){drill.choice(v);return}
+ soundNote(v)
  logAnswer(v===expected)
  if(v!==expected){msg.style.color='#d94a37';msg.textContent='弹了 '+nameOf(v)+'，再试一次';return}
  if(++pos===12){pos=0;show(1,'<div class="card messageCard"><h3>练习完成</h3><button class="primary" onclick="backToBook()">返回选择</button></div>');return}
@@ -308,9 +350,9 @@ const practiceStats=(()=>{
 })()
 
 const drill=(()=>{
- const KEY='piano.drills.2',letters='CDEFGAB',nat=[0,2,4,5,7,9,11],groups=['大字二组','大字一组','大字组','小字组','小字一组','小字二组','小字三组','小字四组','小字五组'],suffix=['₂','₁','','','¹','²','³','⁴','⁵'],acc=['♭','','♯']
+ const KEY='piano.drills.2',letters='CDEFGAB',nat=[0,2,4,5,7,9,11],acc=['♭','','♯']
  const sign=a=>acc[a+1], midi=p=>12*(p.o+1)+nat[p.l]+p.a
- const label=p=>sign(p.a)+(p.o<3?letters[p.l]:letters[p.l].toLowerCase())+suffix[p.o]
+ const label=p=>groupedNote(p.o,letters[p.l],sign(p.a))
  const pitchClass=p=>sign(p.a)+letters[p.l]
  const degree=['Ⅰ','Ⅱ','Ⅲ','Ⅳ','Ⅴ','Ⅵ','Ⅶ','Ⅷ']
  const random=a=>a[Math.floor(Math.random()*a.length)]
@@ -342,9 +384,11 @@ const drill=(()=>{
   }
   return shuffle(out)
  }
- function reading(){
+ function reading(previous=[]){
   return shuffle([0,1].flatMap(bass=>{
-   let indexes=[...shuffle([0,2,4,6,8]).slice(0,3),...shuffle([1,3,5,7]).slice(0,2),random([-2,-1,9,10])]
+   const used=previous.filter(q=>q.bass===bass).map(q=>q.j)
+   const take=(list,k)=>shuffle(list.filter(j=>!used.includes(j))).slice(0,k-list.filter(j=>used.includes(j)).length)
+   const indexes=[...take([0,2,4,6,8],4),...take([1,3,5,7],4),...take([-2,-1,9,10],2)]
    return indexes.map(j=>{let z=(bass?18:30)+j;return {m:0,type:'read',bass,j,n:12*(Math.floor(z/7)+1)+nat[z%7]}})
   }))
  }
@@ -374,13 +418,18 @@ const drill=(()=>{
    state={date:dayKey(),review:state?.review||{},daily:[group(reading()),group(steps()),group(majors())],extras:{}}
    save()
   }
+  // Extend in-progress 12-question sessions without regrading earlier answers.
+  for(const g of [state.daily[0],state.extras[0]]){
+   if(g?.items.length===12){g.items.push(...reading(g.items));save()}
+  }
  }
  const ident=x=>JSON.stringify({...x,opts:undefined})
  const due=()=>Object.values(state.review).filter(r=>r.due<=dayKey()).sort((a,b)=>a.due.localeCompare(b.due)||b.weight-a.weight)
  const current=()=>kind==='daily'?state.daily[which]:kind==='more'?state.extras[which]:state.recap
  const currentQ=()=>current()?.items[current().i]
  function extra(m){return group(m===0?reading():m===1?shuffle([...steps(),...intervals()]):extraTheory())}
- function resetPad(){const x=currentQ();slotOct=x?.p?.o??4;alter=0}
+ let listening=false
+ function resetPad(){listening=false;const x=currentQ();slotOct=x?.p?.o??4;alter=0}
  function tab(m){
   load();which=m;kind='daily';resetPad();draw()
  }
@@ -396,7 +445,8 @@ const drill=(()=>{
  function customStaff(x){
   const bass=x.bass,y=98-x.j*6
   let clef=bass?'<g fill="#20232b"><path d="M6 105Q36 84 32 67C29 50 8 54 7 69C3 48 37 45 40 66Q44 88 6 105"/><circle cx="12" cy="63" r="6"/><circle cx="47" cy="56" r="2.6"/><circle cx="47" cy="68" r="2.6"/></g>':'<g transform="translate(26 86) scale(1.14)" fill="#20232b"><path fill-rule="evenodd" d="M2 9C-13 10 -20 -3 -13 -15C-9 -22 -1 -27 4 -34C8 -39 10 -44 8 -48C2 -46 -1 -38 0 -30L7 10C10 26 3 30 -5 27C-11 25 -12 16 -6 15A4.4 4.4 0 1 1 -6 24C-1 29 7 25 5 11L-2 -28C-5 -43 1 -52 7 -55C17 -43 11 -28 1 -20C-8 -12 -15 -6 -11 2C-7 10 8 11 10 1C12 -10 -3 -11 -4 -2Q-4.5 2 -1 4Q-9 2 -7 -6C-4 -17 13 -15 14 -3C15 4 9 9 2 9Z"/></g>'
-  return '<svg viewBox="0 10 320 123">'+[50,62,74,86,98].map(h=>'<path stroke="#818894" d="M0 '+h+'H320"/>').join('')+clef+(x.j===-2||x.j===10?'<path d="M166 '+y+'h28" stroke="#181a20" stroke-width="1.7"/>':'')+'<ellipse cx="180" cy="'+y+'" rx="8" ry="5.5" fill="#171a20" transform="rotate(-20 180 '+y+')"/><path d="M'+(y<=74?173:187)+' '+y+'v'+(y<=74?33:-33)+'" stroke="#171a20" stroke-width="2"/></svg>'
+  const accidental=x.sharp?`<g transform="translate(155 ${y})" stroke="#171a20"><path d="M-3-11V13M3-13V11" stroke-width="1.6"/><path d="M-6-3L6-6M-6 6L6 3" stroke-width="3"/></g>`:''
+  return '<svg viewBox="0 10 320 123">' +[50,62,74,86,98].map(h=>'<path stroke="#818894" d="M0 '+h+'H320"/>').join('')+clef+(x.blank?'':accidental+(x.j===-2||x.j===10?'<path d="M166 '+y+'h28" stroke="#181a20" stroke-width="1.7"/>':'')+'<ellipse cx="180" cy="'+y+'" rx="8" ry="5.5" fill="#171a20" transform="rotate(-20 180 '+y+')"/><path d="M'+(y<=74?173:187)+' '+y+'v'+(y<=74?33:-33)+'" stroke="#171a20" stroke-width="2"/>')+'</svg>'
  }
  function solution(x){
   if(x.type==='chord')return [x.n,x.n+4,x.n+7]
@@ -427,14 +477,14 @@ const drill=(()=>{
    }
   }else if(x.type==='read'){
    const j=x.j
-   why=(x.bass?'低音谱表':'高音谱表')+'的'+(j===-2?'下加一线':j===-1?'下加一间':j===9?'上加一间':j===10?'上加一线':'第 '+(Math.floor(j/2)+1)+(j%2?' 间':' 线'))+'是 '+nameOf(x.n)+'（'+label(pickTone(x.n))+'）。'
+   why=(x.bass?'低音谱表':'高音谱表')+'的'+(j===-2?'下加一线':j===-1?'下加一间':j===9?'上加一间':j===10?'上加一线':'第 '+(Math.floor(j/2)+1)+(j%2?' 间':' 线'))+'是 '+nameOf(x.n)+'（'+groups[Math.floor(x.n/12)-1]+'）。'
   }else if(x.type==='interval')why='从起音到终音，相距 '+x.d+' 个半音，按谱面字母距离判断为'+x.correct+'。'
   else if(x.type==='chord')why='从根音起，上方 4 个半音是三音，上方 7 个半音是五音。'
   else if(x.type==='choice')why=x.why
   else why=x.key+' 大调'+(x.key==='G'?'要把 F 写成 ♯F，不能用 ♭G 替代。':x.key==='F'?'要把 B 写成 ♭B，不能用 ♯A 替代。':'没有升降号。')+'大调各级的字母要依次排列。'
   if(result&&x.type==='step'&&g.values.some((p,i)=>label(p)!==ans[i]))why='你写的是等音，音高正确。'+why
   const detail=x.type==='chord'?ans.join(' + '):x.type==='step'?'下方 '+ans[0]+'　上方 '+ans[1]:x.type==='scale'?scale(x.key).map(pitchClass).join(' · '):x.type==='degree'?'调号 '+ans[0]+'　Ⅲ '+ans[1]+'　Ⅶ '+ans[2]:ans[0]
-  return `<span class="explain ${result?'yes':'no'}"><b>${result?(g.assist?'提示后答对':'独立答对'):'再看一下'}　${detail}</b><span>${why}</span>${!result&&['step','read','chord','interval'].includes(x.type)?keyboardMini(x.type==='step'?[...s,midi(x.p)]:x.type==='interval'?[x.n,x.n2]:s):''}${(!result||g.stars||g.assist)&&state.review[ident(x)]?'<span>已加入复习 · '+state.review[ident(x)].due.slice(5)+'</span>':''}</span><button class="action" onclick="drill.next()">${g.i===g.items.length-1?'查看结果':'下一题'}</button>`
+  return `<span class="explain ${result?'yes':'no'}"><b>${result?(g.assist?'提示后答对':'独立答对'):'再看一下'}　${detail}</b><span>${why}</span>${x.type==='read'?`<span class="replay">${!result?`<button onclick="soundNote(${g.values[0]})">听我的音 · ${nameOf(g.values[0])}</button>`:''}<button onclick="soundNote(${x.n})">听正确音 · ${nameOf(x.n)}</button></span>`:''}${!result&&['step','read','chord','interval'].includes(x.type)?keyboardMini(x.type==='step'?[...s,midi(x.p)]:x.type==='interval'?[x.n,x.n2]:s):''}${(!result||g.stars||g.assist)&&state.review[ident(x)]?'<span>已加入复习 · '+state.review[ident(x)].due.slice(5)+'</span>':''}</span><button class="action" onclick="drill.next()">${g.i===g.items.length-1?'查看结果':'下一题'}</button>`
  }
  function slot(i,x){
   const g=current(),v=g.values[i]
@@ -463,7 +513,7 @@ const drill=(()=>{
   const w=Array.from({length:hi-lo+1},(_,i)=>i+lo).filter(white)
   const size=100/w.length
   return '<span class="pianoMap">'+w.map((n,i)=>{
-   const cell=(p,black)=>`<span class="${black?'ebony':''} ${ns.includes(p)?'markKey':''}" style="${black?'left:'+((i+1)*size-size*.30)+'%;width:'+size*.60+'%':''}">${ns.includes(p)?nameOf(p):''}</span>`
+   const cell=(p,black)=>`<button type="button" aria-label="试听 ${nameOf(p)}" onclick="soundNote(${p})" class="${black?'ebony':''} ${ns.includes(p)?'markKey':''}" style="${black?'left:'+((i+1)*size-size*.30)+'%;width:'+size*.60+'%':''}">${ns.includes(p)?nameOf(p):''}</button>`
    return cell(n,false)+(w[i+1]===n+2?cell(n+1,true):'')
   }).join('')+'</span>'
  }
@@ -495,16 +545,17 @@ const drill=(()=>{
  }
  function chordKeys(x){
   const g=current(),white=[60,62,64,65,67,69,71,72,74]
-  return '<span class="chordKeys">'+white.map((n,j)=>`<button aria-pressed="${g.values.includes(n)}" onclick="drill.toggleChord(${n})">${nameOf(n)}</button>${white[j+1]===n+2?`<button class="blackKey" aria-label="${nameOf(n+1)}" aria-pressed="${g.values.includes(n+1)}" style="left:${(j+1)*100/9-3.1}%" onclick="drill.toggleChord(${n+1})"></button>`:''}`).join('')+'</span><button class="action" onclick="drill.submit()" '+(g.values.length===3?'':'disabled')+'>提交答案</button>'
+  return '<span class="chordKeys">'+white.map((n,j)=>`<button aria-pressed="${g.values.includes(n)}" onclick="drill.toggleChord(${n})">${nameOf(n)}</button>${white[j+1]===n+2?`<button class="blackKey" aria-label="${nameOf(n+1)}" aria-pressed="${g.values.includes(n+1)}" style="left:${(j+1)*100/9-3.1}%" onclick="drill.toggleChord(${n+1})">${nameOf(n+1)}</button>`:''}`).join('')+'</span><button class="action" onclick="drill.submit()" '+(g.values.length===3?'':'disabled')+'>提交答案</button>'
  }
  function toggleChord(n){
+  soundNote(n)
   const g=current()
   if(g.graded)return
   if(g.values.includes(n))g.values=g.values.filter(v=>v!==n)
   else if(g.values.length<3)g.values.push(n)
   g.values.sort((a,b)=>a-b);save();draw()
  }
- function resumeTimer(){if(page.classList.contains('dailyPage')&&!reader.visible&&state)practiceStats.start(current())}
+ function resumeTimer(){if(!listening&&page.classList.contains('dailyPage')&&!reader.visible&&state)practiceStats.start(current())}
  document.addEventListener('visibilitychange',()=>{if(document.hidden){practiceStats.pause();if(state)save()}else resumeTimer()})
  window.addEventListener('pagehide',()=>{practiceStats.pause();if(state)save()})
 
@@ -533,24 +584,31 @@ const drill=(()=>{
    controls=chordKeys(x)
   }else if(x.type==='read'){
    prompt=(x.bass?'低音':'高音')+'谱表 · 请弹出这个音'
-   visual=customStaff(x)
+   visual=customStaff(listening?{bass:x.bass,blank:true}:x)
+   if(listening)prompt='<span id="playedPitch" aria-live="polite">自由试听 · 不计分</span>'
    const start=x.bass?(x.n<48?40:48):(x.n<72?60:69)
    const whites=Array.from({length:18},(_,i)=>i+start).filter(n=>nat.includes(n%12)).slice(0,8)
-   controls='<span class="keys">'+whites.map((n,i)=>`<button onclick="answer(${n})">${nameOf(n)}</button>${whites[i+1]-n===2?`<button class="black" aria-label="${nameOf(n+1)}" style="left:${(i+1)*12.5-3.8}%;width:7.6%" onclick="answer(${n+1})"></button>`:''}`).join('')+'</span>'
+   controls='<span class="keys">'+whites.map((n,i)=>`<button onclick="answer(${n})">${nameOf(n)}</button>${whites[i+1]-n===2?`<button class="black" aria-label="${nameOf(n+1)}" style="left:${(i+1)*12.5-3.8}%;width:7.6%" onclick="answer(${n+1})">${nameOf(n+1)}</button>`:''}`).join('')+'</span>'
   }else{
    prompt=x.text||'两个音相隔什么音程？'
    visual=x.type==='interval'?staff([x.n,x.n2]).replace('0 -35 320 189','0 -2 320 137'):''
    controls='<span class="grid">'+x.opts.map((opt,i)=>`<button onclick="drill.choice(${i})">${opt}</button>`).join('')+'</span>'
   }
   if(g.graded&&['read','interval','choice'].includes(x.type))visual+='<span class="yourAnswer">你的答案　'+display(g.values[0],x)+'</span>'
-  return `<span class="exerciseBody"><span class="askBox"><b>${prompt}</b>${visual}</span><span class="response">${g.graded?feedback(x):(controls||inputPad(x))+hintPanel(x)}</span></span>`
+  if(x.type==='read'&&!g.graded){
+   controls+='<span class="listenRow"><button class="listenSwitch" aria-pressed="'+listening+'" onclick="drill.listen()">'+
+    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>'+
+    (listening?'返回答题':'自由试听')+'</button>'+(!listening&&!g.candidates?.[0]?hintPanel(x):'')+'</span>'
+   if(!listening&&g.candidates?.[0])controls+=hintPanel(x)
+  }
+  return `<span class="exerciseBody"><span class="askBox"><b>${prompt}</b>${visual}</span><span class="response">${g.graded?feedback(x):(controls||inputPad(x))+(x.type==='read'?'':hintPanel(x))}</span></span>`
  }
  function draw(){
   const g=current(),x=currentQ(),m=x?.m??which
   mode=m
   const total=state.daily.reduce((n,z)=>n+z.i+Number(z.graded),0)
-  const top=exerciseChoices(m)+`<span class="dailyNav">${[['daily','今日 '+total+'/27'],['more','加练'],['review','复习 '+due().length]].map(([k,v])=>`<button aria-pressed="${k===kind}" onclick="drill.kind('${k}')">${v}</button>`).join('')}</span>`
-  const help='<details class="studyTips"><summary>出题规则与星标</summary>每日 12 道识谱、12 道半音或全音、3 道自然大调。识谱直接点琴键。音程填空先选音组，再选升降号和音名，按实际音高判分。大调按拼写判分。每题提交一次，全部填对才算正确。★ 表示需要推导，★★ 表示反复思考。错题、提示题或星标题明天复习，独立答对后隔 3 天、7 天再练。提示会标记整题，不计入独立答对。加练含谱面音程、和弦与基础乐理。升降号放在音名前，例如 ♯f¹。中央 C 写作 c¹（C4）。</details>'
+  const top=exerciseChoices(m)+`<span class="dailyNav">${[['daily','今日 '+total+'/'+state.daily.reduce((sum,g)=>sum+g.items.length,0)],['more','加练'],['review','复习 '+due().length]].map(([k,v])=>`<button aria-pressed="${k===kind}" onclick="drill.kind('${k}')">${v}</button>`).join('')}</span>`
+  const help='<details class="studyTips"><summary>出题规则与星标</summary>每日 20 道识谱（高、低音谱表各 10 道）、12 道半音或全音、3 道自然大调。识谱点琴键即作答，自由试听时只发声，不计分。音程填空先选音组，再选升降号和音名，按实际音高判分。大调按拼写判分。每题提交一次，全部填对才算正确。★ 表示需要推导，★★ 表示反复思考。错题、提示题或星标题明天复习，独立答对后隔 3 天、7 天再练。提示会标记整题，不计入独立答对。加练含谱面音程、和弦与基础乐理。升降号放在音名前，例如 ♯f¹。中央 C 写作 c¹（C4）。</details>'
   let body
   if(!x){
    const count=g.items.length,upcoming=Object.values(state.review).map(a=>a.due).sort()[0]
@@ -560,12 +618,19 @@ const drill=(()=>{
    body=`<span class="quizHead"><span>第 ${g.i+1} / ${g.items.length} 题</span><span class="drillSteps"><span style="width:${100*(g.i+Number(g.graded))/g.items.length}%"></span></span><button class="star" aria-label="标记难度" ${g.graded?'disabled':''} onclick="drill.star()">${['☆☆','★☆','★★'][g.stars]}</button></span>${content(x)}`
   }
   show(2,top+'<span class="exerciseBlock">'+body+help+(saveFail?'<p>本次进度暂时无法保存</p>':'')+'</span>')
-  practiceStats.start(g)
+  if(listening)practiceStats.pause();else practiceStats.start(g)
  }
  function focus(i){const g=current();g.slot=i;alter=0;const v=g.values[i];if(currentQ()?.type==='step')slotOct=v?.o??currentQ().p.o;draw()}
  function setValue(v){
   const g=current(),x=currentQ()
   if(!x||g.graded)return
+  if(x.type==='step')soundNote(midi(v))
+  if(x.type==='scale'||(x.type==='degree'&&g.slot>0)){
+   const degreeIndex=x.type==='scale'?x.slots[g.slot]:[0,2,6][g.slot]
+   const tone=60+nat[letters.indexOf(v.slice(-1))]+(v.includes('♯')?1:v.includes('♭')?-1:0)
+   const center=60+nat[letters.indexOf(x.key)]+[0,2,4,5,7,9,11,12][degreeIndex]
+   soundNote(tone+12*Math.round((center-tone)/12))
+  }
   g.values[g.slot]=v
   const nxt=solution(x).findIndex((_,i)=>g.values[i]==null)
   save();focus(nxt<0?g.slot:nxt)
@@ -573,6 +638,20 @@ const drill=(()=>{
  function choice(i){
   const g=current(),x=currentQ()
   if(g.graded||!x)return
+  if(x.type==='read'){
+   soundNote(i)
+   if(listening){
+    const p=document.getElementById('playedPitch')
+    if(p){
+     p.textContent=groups[Math.floor(i/12)-1]+' · '+nameOf(i)
+     const sharp=!nat.includes(i%12)
+     // Staff positions start at G2 for bass and E4 for treble.
+     const j=Math.floor(i/12)*7+nat.indexOf(i%12-Number(sharp))-(x.bass?25:37)
+     p.closest('.askBox').querySelector('svg').outerHTML=customStaff({bass:x.bass,j,sharp})
+    }
+    return
+   }
+  }
   g.values=[x.type==='read'?i:x.opts[i]];submit()
  }
  function submit(){
@@ -595,7 +674,7 @@ const drill=(()=>{
  }
  function again(){state.extras[which]=extra(which);setKind('more')}
  function star(){const g=current();g.stars=(g.stars+1)%3;save();draw()}
- return {hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
+ return {listen(){listening=!listening;draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
 })()
 </script>
 <style>
@@ -1173,9 +1252,9 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .fourPicks,.metricStrip{display:flex;justify-content:space-between;gap:7px;text-align:center}
 #shell .fourPicks button{margin-top:10px;background:#fff;color:#1a5aaf;font-size:18px;flex:1;border-radius:10px;height:43px;padding:0}
 #shell .dailyPage .explain .pianoMap,.chordKeys{display:flex;position:relative;height:100px;margin:13px 0 7px;isolation:isolate}
-#shell .dailyPage .explain .pianoMap span,#shell .chordKeys button{display:flex;align-items:flex-end;justify-content:center;flex:1;border-radius:0 0 5px 5px;border:1px solid #c6d0db;background:white;color:#455061;font-size:12px;padding:0 0 8px;margin:0 -1px 0 0}
+#shell .dailyPage .explain .pianoMap button,#shell .chordKeys button{display:flex;align-items:flex-end;justify-content:center;flex:1;border-radius:0 0 5px 5px;border:1px solid #c6d0db;background:white;color:#455061;font-size:12px;padding:0 0 8px;margin:0 -1px 0 0}
 #shell .dailyPage .explain .pianoMap .ebony,#shell .chordKeys button.blackKey{position:absolute;top:0;height:60%;background:#222936;color:white;width:6.2%;z-index:1;border-color:#222936;font-size:10px}
-#shell .dailyPage .explain .pianoMap .markKey,#shell .chordKeys button[aria-pressed=true]{color:#065bae;background:#d4eaff;border-color:#1381ff}
+#shell .dailyPage .explain .pianoMap button:active,#shell .dailyPage .explain .pianoMap .markKey,#shell .chordKeys button[aria-pressed=true]{color:#065bae;background:#d4eaff;border-color:#1381ff}
 #shell .dailyPage .explain .pianoMap .ebony.markKey,#shell .chordKeys button.blackKey[aria-pressed=true]{background:#087afa;color:white;border-color:#087afa}
 #shell .dailyPage .chordKeys{height:132px}
 .chordLabel{display:block;margin:10px auto 0;font-size:13px;color:#687387}
@@ -1189,6 +1268,22 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .analysisPanel .recordNote{margin-bottom:2px}
 #shell .dailyPage .studyTips{margin-top:10px}
 #shell .dailyPage .response .keys{margin-bottom:4px}
+#shell .dailyPage .explain:has(.replay) .pianoMap{height:72px;margin:10px 0 1px}
+#shell .dailyPage .explain:has(.replay){padding:13px 15px}
+#shell .dailyPage .response .keys button:not(.black){font:500 18px/1 Georgia,serif;color:#25334c}
+#shell .dailyPage .response .keys button.black,#shell .keys button.black,#shell .chordKeys button.blackKey{display:flex;align-items:flex-end;justify-content:center;color:#f3f6ff;font:500 12px/1.2 Georgia,serif;padding:0 0 9px}
+#shell .listenRow,#shell .dailyPage .explain .replay{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:8px}
+#shell .listenRow .hintBtn{margin:0;min-height:42px}
+#shell .listenSwitch,#shell .replay button{background:#e5efff;color:#0064ce;border-radius:15px;min-height:40px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:500}
+#shell .listenSwitch[aria-pressed=true]{background:#087afa;color:#fff}
+#shell .dailyPage .explain .replay{justify-content:flex-start;gap:8px}
+#shell .replay button{padding:0 10px;font-size:13px}
+#shell .keys,#shell .notePad,#shell .chordKeys{touch-action:manipulation}
+@media(max-width:360px),(max-height:440px){
+ #shell .dailyPage .response .keys button:not(.black){font-size:16px}
+ #shell .dailyPage .response .keys button.black,#shell .keys button.black,#shell .chordKeys button.blackKey{font-size:11px}
+ #shell .replay button{padding:0 6px;font-size:12px}
+}
 #shell #offlineBadge{font-size:12px;color:#747b86;margin-top:15px;text-align:center;display:block}
 @media(max-width:360px){.topicGrid,.topicGrid.colHead,.metricStrip span{font-size:11px}.metricStrip b{font-size:16px}.analysisPanel{padding:14px 10px}}
 </style>
@@ -1226,7 +1321,7 @@ const reader=(()=>{
  const root=document.getElementById('studio'),find=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)]
  const systems=find('#systems'),scroll=find('.scrollPane'),board=find('.board'),status=find('.statusText'),tempoBox=find('#speedRead'),pulseButton=find('#pulseBtn')
  const keysWhite=[60,62,64,65,67,69,71,72,74,76,77,79],letters=['A','S','D','F','G','H','J','K','L',';',"'",'↵']
- const pitch=n=>'C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')[n%12]+(Math.floor(n/12)-1)
+ const pitch=nameOf
  const notePos=n=>[0,0,1,1,2,3,3,4,4,5,5,6][n%12]+(Math.floor(n/12)-5)*7
  let tracks,beats,measureCount,scoreId,part=2,times=[],at=0,ok=new Set(),bad=-1,miss=-1,tries=0,hits=0,finished=false,visible=false,prev,sysWidth=0,restoreScroll=false
  const hideButton=find('#keysToggle')
@@ -1386,6 +1481,7 @@ const reader=(()=>{
  }
  function hit(n){
   if(!visible||finished)return
+  soundNote(n)
   let todo=remaining(),matched=todo.find(a=>a.n===n)
   if(nowNotes().some(a=>a.n===n&&ok.has(a.h)))return
   logAnswer(!!matched);tries++

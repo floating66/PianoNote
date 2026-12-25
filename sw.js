@@ -1,5 +1,5 @@
 const prefix='pianonote-'+self.registration.scope+'-'
-const version=prefix+'6f9662a9c5e7'
+const version=prefix+'12e152a0bee3'
 const base=self.registration.scope
 const files=['index.html','icon-180.png','icon-192.png','icon-512.png','manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
