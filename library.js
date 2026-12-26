@@ -325,7 +325,7 @@ const Library=(()=>{
   view(backBtn('open('+filter+')','曲库')+'<div class="pnCard"><div class="pnHeading">'+cover(s)+'<span><b>'+esc(s.title)+'</b>'+tag(d?a.length+' 小节 · '+(d.checked?'已校对':'识别结果待校对'):s.info)+'</span></div>'+
    (!d?'<p>识别完成后可在曲库中打开。你可以离开此页。</p>':
    (d.missed.length?'<p class="pnWarn">未能识别第 '+d.missed.join('、')+' 页，跟练将跳过这些页。</p>':'')+
-   (a.some(x=>x.estimated)&&!d.checked?'<p class="pnWarn">已按原谱定位音符，时值为估算。请核对三连音、延音及左右手。</p>':'')+
+   (a.some(x=>x.estimated)&&!d.checked?'<p class="pnWarn">跟练和示范使用原谱。声音来自识别结果，三连音、延音及声部仍需核对。</p>':'')+
    (issues.length?'<p class="pnWarn">有 '+issues.length+' 个小节时值偏长，请对照原谱。'+btn('定位第 '+issues[0]+' 小节','edit('+(issues[0]-1)+')')+'</p>':'')+
    (p?.errors&&Object.keys(p.errors).length?'<p>易错小节 · '+Object.entries(p.errors).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([i,n])=>btn('第 '+(Number(i)+1)+' 节 ('+Number(n)+')','drillBar('+Number(i)+')')).join('　')+'</p>':'')+
    (s.dirty?'<p class="pnWarn">本地修改尚未同步</p>':'')+
@@ -354,29 +354,44 @@ const Library=(()=>{
  const section=()=>focus.data.bars[barNo]
  function notation(b,j,active=-1,done=new Set(),bad=-1,hand=2,editing=false){
   const beats=[...new Set(b.notes.map(v=>v.t))].sort((a,b)=>a-b)
-  const W=Math.max(340,beats.length*39+78), x=t=>76+(beats.indexOf(t)+.1)*(W-82)/Math.max(1,beats.length)
+  const sig=Math.min(7,Math.abs(b.key||0)),left=76+sig*7
+  const W=Math.max(310,beats.length*34+left), x=t=>left+(beats.indexOf(t)+.2)*(W-left-8)/Math.max(1,beats.length)
+  const changed=new Map()
   let g='<svg class="pnStaff" viewBox="0 0 '+W+' 211" style="min-width:'+W+'px" xmlns="http://www.w3.org/2000/svg">'
   for(let h=0;h<2;h++){
    const y=36+100*h
    for(let z=0;z<5;z++)g+='<path stroke="#8892a5" stroke-width=".8" d="M7 '+(y+8*z)+'H'+(W-6)+'"/>'
-   g+='<text font-size="35" x="10" y="'+(y+(b.clefs[h]==='F'?25:31))+'">'+(b.clefs[h]==='F'?'𝄢':'𝄞')+'</text>'
-   for(const [k,v] of [b.beats,b.unit].entries())g+='<text x="41" font-size="15" font-weight="600" y="'+(y+14+k*16)+'">'+v+'</text>'
+   const bass=b.clefs[h]==='F'
+   g+='<g fill="#15161c" transform="translate(23 '+(y+(bass?8:24))+') scale(.8)">'+(bass?
+    '<path d="M-13 25Q11 12 6 -3C2 -13 -12 -10 -12 1C-12 -5 -3 -5 -3 1C-3 9 -15 7 -15 0C-15 -16 10 -16 12 -3Q14 13 -13 25"/><circle cx="17" cy="-5" r="2"/><circle cx="17" cy="5" r="2"/>':
+    '<path fill-rule="evenodd" d="M2 9C-13 10 -20 -3 -13 -15C-9 -22 -1 -27 4 -34C8 -39 10 -44 8 -48C2 -46 -1 -38 0 -30L7 10C10 26 3 30 -5 27C-11 25 -12 16 -6 15A4.4 4.4 0 1 1 -6 24C-1 29 7 25 5 11L-2 -28C-5 -43 1 -52 7 -55C17 -43 11 -28 1 -20C-8 -12 -15 -6 -11 2C-7 10 8 11 10 1C12 -10 -3 -11 -4 -2Q-4.5 2 -1 4Q-9 2 -7 -6C-4 -17 13 -15 14 -3C15 4 9 9 2 9Z"/>')+'</g>'
+   for(let q=0;q<sig;q++){
+    const offset=(b.key>0?[0,3,-1,2,5,1,4]:[4,1,5,2,6,3,7])[q]+(bass?2:0)
+    g+='<text x="'+(39+q*7)+'" y="'+(y+offset*4+5)+'" font-size="15">'+(b.key>0?'♯':'♭')+'</text>'
+   }
+   for(const [k,v] of [b.beats,b.unit].entries())g+='<text x="'+(44+sig*7)+'" font-family="Georgia,serif" font-size="20" font-weight="bold" y="'+(y+15+k*16)+'">'+v+'</text>'
   }
   g+='<path d="M7 36v132 M'+(W-6)+' 36v132" stroke="#384353"/>'
-  if(active>=0)g+='<rect class="pnCursor" x="'+(x(active)-16)+'" width="31" y="8" height="189" fill="#e5f1ff" opacity=".74" rx="5"/>'
+  if(active>=0)g+='<rect class="pnCursor" x="'+(x(active)-2)+'" width="4" y="8" height="189" fill="#ff8732" opacity=".74" rx="5"/>'
   b.notes.forEach((v,i)=>{
-   const sharp=!whites.includes(v.n%12),nat=v.n+(sharp?(v.flat?1:-1):0)
+   const degree='CDEFGAB'
+   const keyDiff=n=>Number('FCGDAEB'.slice(0,Math.max(0,b.key||0)).includes(n))-Number('BEADGCF'.slice(0,Math.max(0,-b.key||0)).includes(n))
+   const options=[v.n,v.n+(v.flat?1:-1),v.n+(v.flat?-1:1)].filter(n=>whites.includes(n%12))
+   const nat=options.find(n=>n+keyDiff(degree[whites.indexOf(n%12)])===v.n)??options[0]
+   const key=v.h+':'+nat,prior=changed.get(key)??keyDiff(degree[whites.indexOf(nat%12)])
+   const sign=prior===v.n-nat?'':v.n>nat?'♯':v.n<nat?'♭':'♮'
+   changed.set(key,v.n-nat)
    const pos=Math.floor(nat/12)*7+whites.indexOf(nat%12)-(b.clefs[v.h]==='F'?25:37)
    const y=68+100*v.h-pos*4,X=x(v.t)
    const color=editing?(selected===i?'#007aff':'#172033'):hand!==2&&hand!==v.h?'#b8c2d2':v.t<active||v.t===active&&done.has(v.n)?'#129868':v.t===active?(bad>=0?'#e64247':'#007aff'):'#182032'
    const dir=pos>=4?1:-1
    g+='<g '+(editing?'data-edit="'+i+'"':'data-jump="'+j+','+v.t+'"')+' transform="translate('+X+' '+y+')" fill="'+color+'" stroke="'+color+'">'
    for(let q=pos<0?-2:10;pos<0?q>=pos:q<=pos;q+=pos<0?-2:2)g+='<path d="M-9 '+((pos-q)*4)+'h18"/>'
-   if(sharp)g+='<text stroke="none" font-size="15" x="-16" y="5">'+(v.flat?'♭':'♯')+'</text>'
+   if(sign)g+='<text stroke="none" font-size="15" x="-16" y="5">'+sign+'</text>'
    if(v.tie)g+='<path d="M-19 4q8 9 15 2" fill="none"/>'
    if(v.d<1920){
     g+='<path d="M'+(-dir*5)+' 0v'+(dir*23)+'" stroke-width="1.2"/>'
-    for(let a=0;v.d<=240/(2**a)&&a<3;a++)g+='<path d="M'+(-dir*5)+' '+(dir*(23-4*a))+'q9 '+(-dir*4)+' 6 '+(-dir*11)+'" fill="none" stroke-width="1.7"/>'
+    for(let a=0;v.d<480/(2**a)&&a<3;a++)g+='<path d="M'+(-dir*5)+' '+(dir*(23-4*a))+'q9 '+(-dir*4)+' 6 '+(-dir*11)+'" fill="none" stroke-width="1.7"/>'
    }
    g+='<ellipse rx="5.3" ry="3.5" transform="rotate(-18)" '+(v.d>=960?'fill="white" stroke-width="1.9"':'')+'/>'
    if([180,360,720,1440].includes(v.d))g+='<circle cx="9" cy="-2" r="1"/>'
@@ -426,45 +441,84 @@ const Library=(()=>{
   try{focus=await persist(focus);detail(focus.id)}catch(e){note(e.message)}
  }
  let timers=[],hand=2,low=0,high=0,speed=80,mode='wait',loop=false,events=[],at=0,held=new Set(),fails=0,total=0,running=false,complete=false
- let original=false,bitmap=null,bitmapKey='',loading=null
- async function drawPage(ev){
-  const bar=focus.data.bars[ev.bar],k=focus.id+'/'+bar.page
-  const canvas=$('#pnCanvas');if(!canvas)return
-  if(k!==bitmapKey){
-   bitmapKey=k
-   loading=(async()=>{
-    let file=await cache(k)
-    if(!file){file=await api('pieces/'+focus.id+'/preview/'+bar.page,'GET',null,true);await cache(k,file)}
-    const image=new Image(),url=URL.createObjectURL(file)
-    try{image.src=url;await image.decode();return image}finally{URL.revokeObjectURL(url)}
-   })()
-  }
-  try{bitmap=await loading}catch{bitmapKey='';if(canvas.isConnected)canvas.replaceWith('请联网加载这一页原谱');return}
-  if(!canvas.isConnected)return
-  const w=canvas.width=bitmap.naturalWidth,h=canvas.height=bitmap.naturalHeight,c=canvas.getContext('2d')
-  c.drawImage(bitmap,0,0)
-  if(!bar.box)return
-  const [l,t,r,b]=bar.box
-  c.fillStyle='rgba(0,122,255,.1)';c.fillRect(l*w,t*h,(r-l)*w,(b-t)*h)
-  const cur=bar.notes.find(n=>n.t===ev.t)?.x
-  if(cur){c.fillStyle='rgba(0,110,255,.35)';c.fillRect(cur*w-11,t*h,22,(b-t)*h)}
-  const s=canvas.parentElement
-  s.scrollTop=(t+b)*canvas.clientHeight/2-s.clientHeight/2
-  s.scrollLeft=(cur||(l+r)/2)*canvas.clientWidth-s.clientWidth/2
- }
+ let paper=null,original=false,linked=false,showKeys=true,clickOn=false,waitTimer,clock=0,position=0,beatIndex=0,stepTimer,voices=new Set()
+ let pageRequest=0
  const root=document.createElement('div');root.id='pnStage';root.className='pn';document.body.appendChild(root);root.hidden=true
- const stop=()=>{timers.forEach(clearTimeout);timers=[];running=false}
- function hear(){stop();unlock();for(const v of section().notes)if(!v.tie)timers.push(setTimeout(()=>soundNote(v.n),v.t*125/focus.data.tempo))}
+ const songSpeed=()=> 'pn.tempo.'+focus.id
+ function silence(){
+  clearTimeout(stepTimer);clearInterval(waitTimer)
+  for(const release of voices)release()
+  voices.clear()
+ }
+ function stop(){
+  timers.forEach(clearTimeout);timers=[];running=false;silence()
+ }
+ function sound(n,d){
+  const release=soundNote(n,d*125/speed)
+  if(release){voices.add(release);setTimeout(()=>voices.delete(release),d*125/speed+400)}
+ }
+ function hear(){
+  stop();unlock()
+  for(const v of section().notes)if(!v.tie)timers.push(setTimeout(()=>soundNote(v.n,v.d*125/focus.data.tempo),v.t*125/focus.data.tempo))
+ }
  function unlock(){try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch{}}
+ function clickBeat(first){
+  if(!clickOn||!ctx||ctx.state!=='running')return
+  const t=ctx.currentTime,o=ctx.createOscillator(),gain=ctx.createGain(),i=tone.selectedIndex
+  o.type=i===1?'triangle':'sine'
+  o.frequency.value=[820,600,1350][i]*(accent.checked&&first?1.55:1)
+  gain.gain.setValueAtTime(i===2?.10:.20,t);gain.gain.exponentialRampToValueAtTime(.0001,t+[.095,.16,.055][i])
+  o.connect(gain).connect(ctx.destination);o.start(t);o.stop(t+.18)
+ }
+ function waitClick(){
+  clearInterval(waitTimer)
+  if(mode!=='wait'||!clickOn||root.hidden||complete||document.hidden)return
+  let n=0
+  const playBeat=()=>clickBeat(n++%focus.data.bars[events[at].bar].beats===0)
+  playBeat()
+  waitTimer=setInterval(playBeat,60000*4/(speed*focus.data.bars[events[at].bar].unit))
+ }
+ function tempoPanel(){
+  PracticeUI.tempo($('#pnTempo'),{
+   get:()=>speed,enabled:()=>clickOn,
+   set:v=>{
+    if(running)updateClock()
+    speed=v;localStorage.setItem(songSpeed(),speed)
+    $('#pnBPM').textContent=v
+    waitClick()
+   },
+   toggle:()=>{
+    unlock();clickOn=!clickOn;$('#pnTempo').classList.toggle('ticking',clickOn)
+    waitClick()
+   }
+  })
+ }
  function build(){
   events=[];let base=0
+  const last=new Map()
+  events.beats=[]
   for(let j=low;j<=high;j++){
    const b=focus.data.bars[j],map=new Map()
-   for(const v of b.notes)if((hand===2||hand===v.h)&&(!v.tie||(j===low&&v.t===0))){
-    if(!map.has(v.t))map.set(v.t,new Set())
-    map.get(v.t).add(v.n)
+   for(let i=0;i<b.beats;i++){
+    const t=i*1920/b.unit
+    if(t<b.len)events.beats.push({tick:base+t,first:i===0})
    }
-   for(const [t,ns] of [...map].sort((a,b)=>a[0]-b[0]))events.push({bar:j,t,ns:[...ns].sort((a,b)=>a-b),tick:base+t})
+   for(const v of b.notes){
+    if(hand!==2&&hand!==v.h)continue
+    const id=v.h+':'+v.n,prev=last.get(id),tick=base+v.t
+    if(v.tie&&prev){
+     prev.duration[v.n]=Math.max(prev.duration[v.n],tick+v.d-prev.tick)
+     continue
+    }
+    if(!map.has(v.t))map.set(v.t,{bar:j,t:v.t,tick,duration:{}})
+    const e=map.get(v.t)
+    e.duration[v.n]=Math.max(v.d,e.duration[v.n]||0)
+    last.set(id,e)
+   }
+   for(const e of [...map.values()].sort((a,b)=>a.t-b.t)){
+    e.ns=Object.keys(e.duration).map(Number).sort((a,b)=>a-b)
+    events.push(e)
+   }
    base+=b.len
   }
   events.end=base
@@ -475,48 +529,123 @@ const Library=(()=>{
   obj[focus.id]={bar:ev.bar,t:ev.t,hand,speed,done,when:Date.now(),errors:obj[focus.id]?.errors||{}}
   save('pn.progress',obj)
  }
+ async function pageImage(i){
+  const id=focus.id,k=id+'/'+i
+  let blob=await cache(k)
+  if(!blob){blob=await api('pieces/'+id+'/preview/'+i,'GET',null,true);await cache(k,blob)}
+  return blob
+ }
+ function destroyPaper(){paper?.destroy();paper=null;pageRequest++}
+ function seek(j,t){
+  const next=events.findIndex(v=>v.bar>j||(v.bar===j&&v.t>=t))
+  if(next===-1)return
+  stop();at=next;held.clear();complete=false;paint(-1,true);waitClick()
+ }
+ function choices(items,attr,action){
+  return items.map(([n,label])=>btn(label,action+'('+JSON.stringify(n).replaceAll('"',"'")+')','','data-'+attr+'="'+n+'"')).join('')
+ }
+ function refreshChoices(){
+  for(const el of root.querySelectorAll('[data-mode]'))el.setAttribute('aria-pressed',String(el.dataset.mode===mode))
+  for(const el of root.querySelectorAll('[data-part]'))el.setAttribute('aria-pressed',String(+el.dataset.part===hand))
+ }
+ function lines(n){
+  localStorage.setItem('pn.line',n)
+  destroyPaper();paint(-1,true)
+ }
  function play(range=false,demo=false){
-  const p=progress()[focus.id]
-  low=range?+$('#fromBar').value-1:0;high=range?+$('#toBar').value-1:focus.data.bars.length-1
-  if(!Number.isInteger(low)||!Number.isInteger(high)||low<0||high>=focus.data.bars.length||high<low)return note('请检查起止小节')
-  original=false;mode=demo?'demo':'wait';loop=range&&$('#pnRepeat').checked;hand=range?2:p?.hand??2
-  speed=p?.speed||focus.data.tempo;build()
+  const p=progress()[focus.id],bars=focus.data.bars
+  low=range?+$('#fromBar').value-1:0;high=range?+$('#toBar').value-1:bars.length-1
+  if(!Number.isInteger(low)||!Number.isInteger(high)||low<0||high>=bars.length||high<low)return note('请检查起止小节')
+  linked=!!focus.data.pages.length&&bars.slice(low,high+1).every(PracticeUI.mapped)
+  original=linked;mode=demo?'demo':'wait';loop=range&&$('#pnRepeat').checked;hand=range?2:p?.hand??2
+  speed=Math.max(30,Math.min(240,+localStorage.getItem(songSpeed())||p?.speed||focus.data.tempo))
+  build()
+  if(!events.length&&hand!==2){hand=2;build()}
   if(!events.length)return note('这段没有可练习的音符')
-  stop();if(run)togglePlay();leaveSession();begin('lib:'+focus.id)
-  complete=false;held.clear();fails=total=at=0
+  stop();destroyPaper();if(run)togglePlay();leaveSession();begin('lib:'+focus.id)
+  complete=false;held.clear();fails=total=at=0;clickOn=false;showKeys=true
   if(!range&&p&&!p.done)at=Math.max(0,events.findIndex(x=>x.bar===p.bar&&x.t===p.t))
   document.body.classList.add('studying');root.hidden=false
-  root.innerHTML='<div class="pnTop"><div class="pnSpread">'+btn('‹ 曲库','exit()','pnBack')+'<b>'+esc(focus.title)+'</b>'+(focus.data.pages.length?btn('原谱','original()','pnBack','id="pnOriginal"'):'')+btn('重练','reset()','pnBack')+'</div>'+
-  '<div class="pnControls"><select id="pnHand" aria-label="声部" onchange="Library.switchHand(+this.value)">'+['右手','左手','双手'].map((v,i)=>'<option value="'+i+'">'+v+'</option>').join('')+'</select><select id="pnMode" aria-label="模式" onchange="Library.setMode(this.value)"><option value="wait">等待</option><option value="tempo">节奏</option><option value="demo">示范</option></select>'+
-  '<span>'+btn('−','bpm(-5)')+'<b id="pnBPM"></b>'+btn('＋','bpm(5)')+'</span>'+btn('播放','toggle()','','id="pnStart"')+'</div><div class="pnLine"><i id="pnFill"></i></div></div>'+
-  '<div id="pnMusic"></div><div class="pnDock"><div class="pnSpread"><span id="pnPrompt"></span><small id="pnCount"></small></div><div id="pnKeys">'+tones.map(n=>'<button data-pitch="'+n+'" class="'+(whites.includes(n%12)?'ivory':'ebony')+'" aria-label="'+nameOf(n)+'">'+nameOf(n)+'</button>').join('')+'</div></div>'
-  $('#pnHand').value=hand;$('#pnMode').value=mode;$('#pnBPM').textContent=speed
+  const glyph=PracticeUI.icon
+  root.innerHTML='<div class="pnTop">'+btn(glyph('back'),'exit()','pnRound','aria-label="返回曲库"')+
+    '<div class="pnTitle"><b>'+esc(focus.title)+'</b><small id="pnCount"></small></div>'+
+    '<div class="pnActions">'+(focus.data.pages.length?btn(glyph('score'),'original()','pnRound','id="pnOriginal"'):'')+
+    btn(glyph('keys'),'keys()','pnRound','id="pnKeyToggle" aria-label="收起键盘" aria-pressed="true"')+
+    btn(glyph('reset'),'reset()','pnRound','aria-label="重练"')+'</div></div>'+
+    '<div class="pnChooser">'+btn('循环','repeat()','','id="pnLoop" aria-label="循环选段" aria-pressed="'+loop+'"')+
+    '<div class="pnModes" role="group" aria-label="跟练模式">'+choices([['wait','等待'],['tempo','节奏'],['demo','示范']],'mode','setMode')+'</div>'+
+    '<div class="pnHands" role="group" aria-label="声部">'+choices([[2,'双手'],[0,'右手'],[1,'左手']],'part','switchHand')+'</div></div>'+
+    '<div class="pnLine"><i id="pnFill"></i></div><div id="pnMusic"></div>'+
+    '<div class="pnDock"><div class="pnControls">'+
+    btn(glyph('tempo')+'<b id="pnBPM"></b><small>BPM</small>'+glyph('down'),'tempoPanel()','','id="pnTempo" aria-haspopup="dialog" aria-expanded="false"')+
+    (linked?'<select id="pnLayout" aria-label="每行小节数" onchange="Library.lines(+this.value)"><option value="0">自动分行</option>'+[1,2,3,4].map(n=>'<option value="'+n+'">'+n+' 小节/行</option>').join('')+'</select>':'')+
+    btn('开始','toggle()','','id="pnStart"')+'</div>'+
+    '<div id="pnKeys">'+tones.map(n=>'<button data-pitch="'+n+'" class="'+(whites.includes(n%12)?'ivory':'ebony')+'" aria-label="'+nameOf(n)+'"><span>'+nameOf(n)+'</span></button>').join('')+'</div></div>'
+  if(linked)$('#pnLayout').value=localStorage.getItem('pn.line')||'0';refreshChoices();$('#pnBPM').textContent=speed
   const k=$('#pnKeys')
   k.onpointerup=e=>{const t=e.target.closest('[data-pitch]');if(t)hit(+t.dataset.pitch)}
   k.onclick=e=>{const t=e.target.closest('[data-pitch]');if(e.detail===0&&t)hit(+t.dataset.pitch)}
   $('#pnMusic').onclick=e=>{
    const target=e.target.closest('[data-jump],[data-bar]');if(!target)return
    const [j,t]=(target.dataset.jump||target.dataset.bar+',0').split(',').map(Number)
-   const next=events.findIndex(v=>v.bar>j||(v.bar===j&&v.t>=t))
-   if(next!==-1){stop();at=next;held.clear();complete=false;paint()}
+   seek(j,t)
   }
-  paint();if(demo)toggle()
+  paint(-1,true);if(demo)toggle()
  }
- function paint(bad=-1){
-  const ev=events[at],a=focus.data.bars,k=$('#pnKeys'),prompt=$('#pnPrompt'),panel=$('#pnMusic')
-  $('#pnStart').textContent=mode==='wait'?'听音':running?'暂停':'开始'
-  $('#pnFill').style.width=100*(complete?1:at/events.length)+'%'
-  $('#pnCount').textContent=(complete?'完成':(ev.bar+1)+' / '+a.length+' 节')+(total?' · '+pct(total-fails,total):'')
-  if(complete){
-   panel.innerHTML='<div class="pnEmpty"><b>'+(mode==='demo'?'示范结束':'练习完成')+'</b>'+tag(total?'正确 '+(total-fails)+' / '+total+' 次':'已到选段结尾')+btn('再来一次','reset()','pnPrimary')+'</div>';prompt.textContent='';k.hidden=true;return
+ function renderScore(panel,ev,bad,force){
+  const a=focus.data.bars
+  const change=$('#pnOriginal')
+  if(change){
+   change.setAttribute('aria-label',original?'切换至练习谱':'切换至原谱')
+   change.setAttribute('aria-pressed',String(original))
   }
-  k.hidden=false
+  if(original&&linked){
+   if(!paper)paper=PracticeUI.paper(panel,a,low,high,pageImage,seek)
+   paper.move(ev,bad,force)
+   return
+  }
+  if(original){
+   const page=a[ev.bar].page
+   if(panel.dataset.preview===String(page))return
+   const req=++pageRequest
+   panel.dataset.preview=page
+   panel.innerHTML='<div class="pnUnmapped">原谱第 '+page+' 页 · 暂无逐音定位</div><img class="pnFullPage" alt="原谱">'
+   const img=panel.lastElementChild
+   pageImage(page).then(file=>{
+    if(req!==pageRequest||!img.isConnected)return
+    const url=URL.createObjectURL(file)
+    img.onload=img.onerror=()=>URL.revokeObjectURL(url)
+    img.src=url
+   }).catch(()=>{if(img.isConnected)img.replaceWith('请联网加载原谱')})
+   panel.scrollTop=0;return
+  }
+  delete panel.dataset.preview
+  if(force||panel.dataset.bar!==String(ev.bar)){
+   panel.innerHTML=[ev.bar,ev.bar+1,ev.bar+2].filter(j=>j<=high).map(j=>'<div class="pnMeasure" data-bar="'+j+'"><div class="pnSheet">'+notation(a[j],j,-1,held,bad,hand)+'</div></div>').join('')
+   panel.dataset.bar=ev.bar;panel.scrollTop=0
+  }
+  const line=panel.querySelector('.pnSheet')
+  if(!line)return
+  line.innerHTML=notation(a[ev.bar],ev.bar,ev.t,held,bad,hand)
+  const cursor=line.querySelector('.pnCursor')
+  if(cursor)line.scrollLeft=+cursor.getAttribute('x')-line.clientWidth*.4
+ }
+ function paint(bad=-1,force=false){
+  if(root.hidden)return
+  const ev=events[at],a=focus.data.bars,k=$('#pnKeys'),panel=$('#pnMusic')
+  $('#pnStart').textContent=complete?'再练':mode==='wait'?'听音':running?'暂停':'开始'
+  $('#pnFill').style.width=100*(complete?1:at/events.length)+'%'
+  $('#pnCount').textContent=(complete?'完成':(ev.bar+1)+' / '+a.length+' 小节')+(total?' · '+pct(total-fails,total):'')+(!original&&focus.data.pages.length?' · 练习谱':'')
+  if(complete){
+   destroyPaper()
+   panel.innerHTML='<div class="pnEmpty"><b>'+(mode==='demo'?'示范结束':'练习完成')+'</b>'+tag(total?'正确 '+(total-fails)+' / '+total+' 次':'已到选段结尾')+btn('再来一次','reset()','pnPrimary')+'</div>'
+   k.hidden=true;return
+  }
+  k.hidden=!showKeys
+  k.classList.toggle('overview',mode==='demo'&&root.clientWidth>=620)
   const ns=ev.ns.filter(n=>!held.has(n))
-  prompt.className=bad>=0?'pnRed':''
-  prompt.textContent=(bad>=0?'弹了 '+nameOf(bad)+'，还需 ':mode==='demo'?'示范 · ':'请弹 ')+ns.map(nameOf).join(' + ')
-  panel.innerHTML=original?'<div class="pnPaper"><canvas id="pnCanvas"></canvas></div>':[ev.bar,ev.bar+1].filter(j=>j<=high).map(j=>'<div class="pnMeasure" data-bar="'+j+'"><div class="pnSpread"><small>'+(j+1)+' · '+(j===ev.bar?'当前小节':'下一小节')+'</small>'+tag('原谱 P'+a[j].page)+'</div><div class="pnSheet">'+notation(a[j],j,j===ev.bar?ev.t:-1,held,bad,hand)+'</div></div>').join('')
-  if(original)drawPage(ev);panel.scrollTop=0
-  const cursor=$('.pnCursor');if(cursor){const s=cursor.closest('.pnSheet');s.scrollLeft=+cursor.getAttribute('x')-s.clientWidth*.4}
+  renderScore(panel,ev,bad,force)
+  if(!showKeys)return
   for(const el of k.children){
    const n=+el.dataset.pitch
    el.classList.toggle('need',ns.includes(n));el.classList.toggle('wrong',n===bad);el.classList.toggle('got',held.has(n))
@@ -524,13 +653,14 @@ const Library=(()=>{
   if(ns.length){
    const x=n=>k.querySelector('[data-pitch="'+n+'"]').offsetLeft
    const start=x(ns[0]),end=x(ns.at(-1)),w=k.clientWidth
-   k.scrollLeft=end-start>w-36?start-8:(start+end-w+35)/2
+   if(force||start<k.scrollLeft+8||end>k.scrollLeft+w-45)
+    k.scrollLeft=end-start>w-45?start-8:(start+end-w+35)/2
   }
  }
  function advance(){
   at++;held.clear()
   if(at>=events.length){
-   if(loop){at=0;if(running){stop();toggle()}}
+   if(loop){at=0;position=0;beatIndex=0}
    else{stop();complete=true;leaveSession()}
   }
   rememberPosition(complete);paint()
@@ -542,37 +672,95 @@ const Library=(()=>{
  function hit(n){
   if(complete||mode==='demo')return
   soundNote(n)
-  if(mode==='tempo'&&!running||held.has(n))return
+  if(mode==='tempo'&&(!running||!played)||held.has(n))return
   const correct=events[at].ns.includes(n)
   rememberPosition();grade(correct)
   if(!correct){paint(n);return}
   held.add(n)
   if(held.size===events[at].ns.length&&mode==='wait')advance();else paint()
  }
+ // Advance the score and the click from one musical clock, including rests and tempo changes.
+ function updateClock(){
+  const now=performance.now()
+  position+=(now-clock)*speed/125;clock=now
+ }
+ let played=false
+ function step(){
+  if(!running)return
+  updateClock()
+  const ev=events[at]
+  if(!played&&position>=ev.tick){
+   if(mode==='demo')for(const n of ev.ns)sound(n,ev.duration[n])
+   played=true
+  }
+  while(events.beats[beatIndex]?.tick<=position)clickBeat(events.beats[beatIndex++].first)
+  const end=events[at+1]?.tick??events.end
+  if(position>=end){
+   if(mode==='tempo'){rememberPosition();for(const n of ev.ns)if(!held.has(n))grade(false)}
+   played=false;advance()
+   if(!running)return
+  }
+  stepTimer=setTimeout(step,played?10:1)
+ }
  function toggle(){
-  if(complete)reset()
+  if(complete){reset();if(mode==='wait')return}
   if(running){stop();paint();return}
   unlock()
   if(mode==='wait'){events[at].ns.forEach(n=>soundNote(n));return}
-  running=true
-  function next(){
-   if(!running)return
-   const e=events[at],time=((events[at+1]?.tick??events.end)-e.tick)*125/speed
-   if(mode==='demo')e.ns.forEach(n=>soundNote(n))
-   paint()
-   timers.push(setTimeout(()=>{
-    if(mode==='tempo'){rememberPosition();for(const n of e.ns)if(!held.has(n))grade(false)}
-    const restart=loop&&at===events.length-1
-    advance();if(!restart&&running)next()
-   },Math.max(32,time)))
-  }
-  next()
+  running=true;clock=performance.now();position=at?events[at].tick:0;played=false
+  beatIndex=events.beats.findIndex(x=>x.tick>=position)
+  if(beatIndex<0)beatIndex=events.beats.length
+  paint(-1,true);step()
  }
- function reset(){stop();complete=false;at=fails=total=0;held.clear();leaveSession();begin('lib:'+focus.id);paint()}
- function switchHand(n){const old=hand;hand=n;build();if(!events.length){hand=old;$('#pnHand').value=old;build();alert('这一声部没有音符')}reset()}
- function setMode(v){stop();mode=v;if(complete)reset();held.clear();paint()}
- function exit(){stop();bitmap=null;loading=null;bitmapKey='';leaveSession();root.hidden=true;root.innerHTML='';document.body.classList.remove('studying');detail(focus.id);dirty=true;sync()}
- document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();if(!root.hidden)paint()}})
+ function reset(){
+  stop();complete=false;at=fails=total=0;held.clear();leaveSession();begin('lib:'+focus.id)
+  delete $('#pnMusic').dataset.preview
+  paint(-1,true);waitClick()
+ }
+ function switchHand(n){
+  const old=hand,prev=events[at]?.tick??0,bar=events[at]?.bar
+  if(n===hand)return
+  const wasComplete=complete
+  hand=n;build()
+  if(!events.length){hand=old;build();alert('这一声部没有音符');return}
+  stop();complete=false;held.clear()
+  at=events.findIndex(x=>x.tick>=prev)
+  if(at<0||events[at].bar!==bar){
+   const same=events.findIndex(x=>x.bar===bar)
+   at=same>=0?same:at>=0?at:events.length-1
+  }
+  refreshChoices()
+  if(wasComplete){reset();return}
+  paint(-1,true);waitClick()
+ }
+ function setMode(v){if(mode===v)return;stop();mode=v;refreshChoices();if(complete){reset();return}held.clear();paint(-1,true);waitClick()}
+ function exit(){
+  PracticeUI.close();stop();destroyPaper();leaveSession();root.hidden=true;root.innerHTML=''
+  document.body.classList.remove('studying');detail(focus.id);dirty=true;sync()
+ }
+ function originalView(){
+  if(complete)return
+  original=!original;destroyPaper()
+  delete $('#pnMusic').dataset.preview;delete $('#pnMusic').dataset.bar
+  paint(-1,true)
+ }
+ function toggleKeys(){
+  showKeys=!showKeys
+  $('#pnKeyToggle').setAttribute('aria-pressed',String(showKeys))
+  $('#pnKeyToggle').setAttribute('aria-label',showKeys?'收起键盘':'展开键盘')
+  paint(-1,true)
+ }
+ function repeat(){loop=!loop;$('#pnLoop').setAttribute('aria-pressed',String(loop))}
+ new ResizeObserver(()=>{
+  if(root.hidden||!events.length||complete)return
+  const width=$('#pnMusic').clientWidth
+  if(paper&&paper.wide!==(width>=620||width>=480&&innerHeight<530))destroyPaper()
+  paint(-1,true)
+ }).observe(root)
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){stop();if(!root.hidden){clickOn=false;$('#pnTempo').classList.remove('ticking');PracticeUI.close();paint()}}
+ })
+
  const code=location.hash.match(/^#connect=([a-zA-Z0-9_-]{43})$/)?.[1]
  if(code){
   history.replaceState(null,'',location.pathname)
@@ -590,5 +778,5 @@ const Library=(()=>{
   undoRestore(){if(confirm('还原上次替换前的记录？'))restore(read('pn.previous'))},
   choose,edit,adjust,addNote,delNote,commit,changeBar,undo,hear,cancel(){stop();detail(focus.id)},
   drillBar(j){$('#fromBar').value=$('#toBar').value=j+1;$('#pnRepeat').checked=true;play(true)},
-  original(){if(!complete){original=!original;$("#pnOriginal").textContent=original?"跟练谱":"原谱";paint()}},play,exit,toggle,switchHand,setMode,reset,bpm(d){speed=Math.max(30,Math.min(220,speed+d));$('#pnBPM').textContent=speed}}
+  original:originalView,keys:toggleKeys,repeat,lines,tempoPanel,play,exit,toggle,switchHand,setMode,reset}
 })()

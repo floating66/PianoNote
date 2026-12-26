@@ -251,7 +251,7 @@ function nameOf(n){
 
 // Local, touch-activated piano voice. The upper partials fade before the strings.
 let pianoBus, waves
-function soundNote(n){
+function soundNote(n,seconds){
  if(!Number.isFinite(n)||n<21||n>108)return
  try{
   const Audio=window.AudioContext||window.webkitAudioContext
@@ -266,20 +266,24 @@ function soundNote(n){
     ctx.createPeriodicWave(new Float32Array(a.length),new Float32Array(a)))
   }
   const f=440*2**((n-69)/12),t=ctx.currentTime
-  const decay=Math.max(.55,1.65-(n-50)*.021)
+  const baseDecay=Math.max(.55,1.65-(n-50)*.021)
+  const decay=seconds?Math.max(.095,Math.min(15,seconds+.055)):baseDecay
+  const output=ctx.createGain();output.connect(pianoBus)
   function voice(wave,hz,level,duration){
    const osc=ctx.createOscillator(),amp=ctx.createGain()
    osc.setPeriodicWave(wave);osc.frequency.value=hz
    amp.gain.setValueAtTime(0,t)
    amp.gain.linearRampToValueAtTime(level,t+.005)
-   amp.gain.exponentialRampToValueAtTime(level*.38,t+duration*.16)
+   amp.gain.exponentialRampToValueAtTime(level*.38,t+Math.min(.2,duration*.16))
+   if(seconds&&duration>.22)amp.gain.exponentialRampToValueAtTime(level*.09,t+duration-.075)
    amp.gain.exponentialRampToValueAtTime(.0001,t+duration)
-   osc.connect(amp).connect(pianoBus)
+   osc.connect(amp).connect(output)
    osc.start(t);osc.stop(t+duration+.01)
   }
   voice(waves[0],f,.32,decay)
   voice(waves[0],f*1.0008,.09,decay*.8)
-  if(f<2400)voice(waves[1],f*1.001,.12,decay*.28)
+  if(f<2400)voice(waves[1],f*1.001,.12,Math.min(baseDecay,decay)*.28)
+  return ()=>{output.gain.setTargetAtTime(.00001,ctx.currentTime,.008)}
  }catch(e){console.warn('暂时无法播放琴音',e)}
 }
 function staff(ns,active=-1){
@@ -296,8 +300,8 @@ function lesson(){
 
  mode=-1;let ns=data[id];expected=ns[pos]
  show(1,`<span class="compactBar"><button class="back" onclick="backToBook()">${arrowIcon}曲目目录</button><span class="context">${books[book]} · 第 ${id.split(':')[1]} 条</span></span>
- <div class="card center">${staff(ns.slice(pos<6?0:6,pos<6?6:12),pos%6)}<span class="noteInfo">第 ${pos+1} / 12 音　·　${nameOf(expected)}</span><progress value="${pos}" max="12"></progress></div>
- <p id="msg">请弹蓝色音符</p>${keys(expected)}
+ <div class="card center">${staff(ns.slice(pos<6?0:6,pos<6?6:12),pos%6)}<span class="noteInfo">第 ${pos+1} / 12 音</span><progress value="${pos}" max="12"></progress></div>
+ <p id="msg"></p>${keys(expected)}
  <span class="lessonFoot">屏幕键盘<button onclick="pos=0;lesson()">重新练习</button></span>
  <p class="scoreNote">最高音摘练 · 只判断音高，音符间距不代表时值</p>`)
 }
@@ -306,9 +310,9 @@ function answer(v){
  if(mode>=0){drill.choice(v);return}
  soundNote(v)
  logAnswer(v===expected)
- if(v!==expected){msg.style.color='#d94a37';msg.textContent='弹了 '+nameOf(v)+'，再试一次';return}
+ if(v!==expected){msg.style.color='#d94a37';msg.textContent='再试一次';return}
  if(++pos===12){pos=0;show(1,'<div class="card messageCard"><h3>练习完成</h3><button class="primary" onclick="backToBook()">返回选择</button></div>');return}
- lesson();msg.style.color='#008860';msg.textContent='✓ 正确，继续'
+ lesson()
 }
 function exerciseChoices(m){
  return '<span class="quick" role="group" aria-label="练习类型">'+['识谱','音程','乐理'].map((label,i)=>`<button class="shortcut" aria-pressed="${i===m}" onclick="drill.tab(${i})">${uiIcon(i)}${label}</button>`).join('')+'</span>'
@@ -928,7 +932,7 @@ function recordRow(k,r){
 function records(key=dayKey(),sample=false){
  leaveSession();currentDay=key||dayKey();example=sample
  const db=sample?demo():ledger,today=dayKey(),list=db[currentDay]||{},sum=totals(list)
- 
+
  let end=moveDay(currentDay,3);if(end>today)end=today
  const days=Array.from({length:7},(_,j)=>moveDay(end,j-6)),max=Math.max(1,...days.map(d=>totals(db[d]).ms))
  const dateLabel=currentDay.slice(0,4)+' 年 '+Number(currentDay.slice(5,7))+' 月 '+Number(currentDay.slice(8))+' 日'
@@ -972,7 +976,7 @@ body.studying #shell{display:none!important}
 #studio .speeds{gap:14px}
 #studio .bpmAdjust{gap:5px}
 #studio .bpmAdjust button{font:23px Arial;background:#f0f5fd;border-radius:50%;width:32px;height:32px;display:grid;place-items:center}
-#studio .bpmAdjust output{font-size:16px;min-width:73px;text-align:center;cursor:ns-resize;touch-action:none;user-select:none;font-weight:600}
+#studio .bpmAdjust #speedRead{font-size:16px;min-width:73px;text-align:center;cursor:pointer;touch-action:manipulation;user-select:none;font-weight:600}
 #studio .bpmAdjust small{font-size:11px;color:#767d8c;font-weight:500;letter-spacing:0}
 #studio #pulseBtn{background:#eaf3ff;font-size:14px;color:#006be5;border-radius:20px;display:flex;height:35px;align-items:center;justify-content:center;gap:6px;padding:0 14px}
 #studio #pulseBtn[aria-pressed=true]{background:#087afa;color:white}
@@ -989,7 +993,7 @@ body.studying #shell{display:none!important}
 #studio .system .passed{color:var(--green)}
 #studio .system .nextNote{color:var(--blue)}
 #studio .system .missed{color:var(--red)}
-#studio .system .cue{fill:#e7f2ff;opacity:0}
+#studio .system .cue{fill:#ff8529;opacity:0}
 #studio .system .cue.here{opacity:1}
 #studio .system .cue.wrong{fill:#ffe7e9}
 #studio .barTarget{cursor:pointer;fill:transparent}
@@ -1029,7 +1033,7 @@ body.studying #shell{display:none!important}
 #studio .hands button{font-size:13px;padding:0 11px}
 #studio .speeds{gap:6px}
 #studio .bpmAdjust button{width:29px;height:29px;font-size:21px}
-#studio .bpmAdjust output{min-width:59px;font-size:15px}
+#studio .bpmAdjust #speedRead{min-width:59px;font-size:15px}
 #studio .bpmAdjust small{font-size:10px}
 #studio #pulseBtn{width:34px;height:34px;padding:0;border-radius:50%}
 #studio .paper{margin:0;border:0;padding:10px 10px 18px;border-radius:0;box-shadow:none}
@@ -1041,7 +1045,7 @@ body.studying #shell{display:none!important}
 #studio .statusText{font-size:13px}
 #studio .boardLegend{font-size:11px;margin-top:8px}
 }
-@media(max-width:360px){#studio .hands button{padding:0 7px}#studio .bpmAdjust{gap:1px}#studio .bpmAdjust output{min-width:53px}#studio .statusText{font-size:12px}#studio .stTop b{font-size:13px}#studio .w{padding-inline:8px}}
+@media(max-width:360px){#studio .hands button{padding:0 7px}#studio .bpmAdjust{gap:1px}#studio .bpmAdjust #speedRead{min-width:53px}#studio .statusText{font-size:12px}#studio .stTop b{font-size:13px}#studio .w{padding-inline:8px}}
 @media(max-height:520px) and (orientation:landscape){
 #studio .barWrap{display:flex;align-items:center;gap:9px;padding:4px 8px}
 #studio .stTop,#studio .stControls{width:auto;flex:1;height:42px;padding:0}
@@ -1164,7 +1168,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
  #studio .stControls{min-width:max-content}
  #studio .stTop b{font-size:12px}
  #studio .bpmAdjust{gap:1px}
- #studio .bpmAdjust output{min-width:56px;font-size:14px}
+ #studio .bpmAdjust #speedRead{min-width:56px;font-size:14px}
  #studio .bpmAdjust button{width:27px;height:27px}
  #studio #pulseBtn{width:30px;height:30px}
  #studio .paper{max-width:100%}
@@ -1297,18 +1301,21 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <button onclick="reader.restart()" aria-label="从头练习"><svg class="sIcon" viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8.5 8.5 0 1 1 2 7"/></svg><span>重练</span></button>
 </span>
 <span class="w stControls">
-<span class="hands" aria-label="练习声部"><button data-hand="1">左手</button><button data-hand="0">右手</button><button data-hand="2">双手</button></span>
-<span class="speeds"><span class="bpmAdjust">
-<button aria-label="减慢" onclick="reader.speed(-1)">−</button>
-<output id="speedRead" title="上下拖动调速"></output>
-<button aria-label="加快" onclick="reader.speed(1)">+</button>
-</span><button id="pulseBtn" aria-label="开启节拍器" onclick="reader.pulse()"><span class="pulse"></span><span class="pulseLabel">节拍器</span></button></span>
+<button id="studyLoop" aria-pressed="false">循环</button>
+<span class="hands" aria-label="跟练模式"><button data-study="wait">等待</button><button data-study="tempo">节奏</button><button data-study="demo">示范</button></span>
+<span class="hands" aria-label="练习声部"><button data-hand="2">双手</button><button data-hand="0">右手</button><button data-hand="1">左手</button></span>
 </span></span>
 <span class="scrollPane"><span class="paper"><span id="systems"></span>
 <span class="source">F. Beyer · Op. 101 · 1850　/　练习版重排，按起音间隔简化时值</span></span></span>
 <span class="dock">
 <span class="progressTrack"><span id="progressFill"></span></span>
 <span class="w">
+<span class="studyTray"><span class="speeds"><span class="bpmAdjust">
+<button aria-label="减慢" onclick="reader.speed(-2)">−</button>
+<button id="speedRead" title="调整节拍器" aria-haspopup="dialog"></button>
+<button aria-label="加快" onclick="reader.speed(2)">+</button>
+</span><button id="pulseBtn" aria-label="开启节拍器" onclick="reader.pulse()"><span class="pulse"></span><span class="pulseLabel">节拍器</span></button></span>
+<select id="studyRows" aria-label="每行小节数"><option value="0">自动分行</option><option value="1">1 小节/行</option><option value="2">2 小节/行</option><option value="3">3 小节/行</option><option value="4">4 小节/行</option></select><button id="studyStart">听音</button></span>
 <span class="statusRow"><span class="barCount"></span><span class="statusText" role="status"></span><span class="scoreSide"><span class="scorePct"></span><button id="keysToggle" aria-label="收起键盘" title="收起键盘"><svg class="sIcon" viewBox="0 0 24 24"><rect x="1.5" y="3" width="21" height="13" rx="2"/><path d="M6.8 4v12M12 4v12M17.2 4v12M8 19l4 3 4-3"/></svg></button></span></span>
 <span class="board"></span>
 <span class="boardLegend"></span>
@@ -1327,6 +1334,51 @@ const reader=(()=>{
  const notePos=n=>[0,0,1,1,2,3,3,4,4,5,5,6][n%12]+(Math.floor(n/12)-5)*7
  let tracks,beats,measureCount,scoreId,part=2,times=[],at=0,ok=new Set(),bad=-1,miss=-1,tries=0,hits=0,finished=false,visible=false,prev,sysWidth=0,restoreScroll=false
  const hideButton=find('#keysToggle')
+ const start=find('#studyStart'),repeat=find('#studyLoop'),rowSetting=find('#studyRows')
+ let transport='wait',looping=false,playing=false,task,offset,last,release=[]
+ function unsound(){release.forEach(stop=>stop?.());release=[]}
+ function pauseStudy(){
+  clearTimeout(task);unsound();playing=false
+  if(transport!=='wait'&&run)togglePlay()
+ }
+ function studyVoice(){
+  if(transport!=='tempo')release=nowNotes().map(n=>soundNote(n.n,n.len*60/b))
+ }
+ function stepStudy(){
+  if(!playing)return
+  const now=performance.now()
+  offset+=(now-last)*b/60000;last=now
+  if(offset>=(times[at+1]??measureCount*beats)){
+   if(transport==='tempo')for(const n of remaining()){tries++;logAnswer(false)}
+   at++;ok.clear();miss=bad=-1
+   if(at===times.length){
+    if(looping){at=0;offset=0;beat=0}
+    else{pauseStudy();finished=true;leaveSession()}
+   }
+   pos=finished?0:at
+   if(!finished)studyVoice()
+   paint();follow()
+  }
+  if(playing)task=setTimeout(stepStudy,14)
+ }
+ start.onclick=()=>{
+  if(finished)restart()
+  if(playing){pauseStudy();paint();return}
+  if(transport==='wait'){unsound();studyVoice();return}
+  if(run){togglePlay();togglePlay()}
+  offset=time();last=performance.now();playing=true
+  studyVoice();paint();stepStudy()
+ }
+ repeat.onclick=()=>{looping=!looping;repeat.setAttribute('aria-pressed',String(looping))}
+ all('[data-study]').forEach(el=>el.onclick=()=>{
+  if(transport===el.dataset.study)return
+  pauseStudy();transport=el.dataset.study
+  if(finished)restart()
+  else resetStep()
+ })
+ rowSetting.onchange=()=>{draw();paint();follow(false)}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&visible){pauseStudy();if(run)togglePlay();paint()}})
+
  function keyboard(show){
   find('.dock').classList.toggle('minimal',!show)
   hideButton.setAttribute('aria-expanded',String(show))
@@ -1358,7 +1410,7 @@ const reader=(()=>{
   keyboard(true)
   leaveSession()
   if(scoreId!==id||finished){at=tries=hits=0;part=2;ok.clear();miss=bad=-1;finished=false}
-  scoreId=id;prepare();pos=at
+  scoreId=id;prepare();pos=at;transport='wait';looping=false;repeat.setAttribute('aria-pressed','false')
   begin(id)
   visible=true;root.hidden=false;document.body.classList.add('studying')
   document.title=sourceTitle()+' · 跟练'
@@ -1370,6 +1422,7 @@ const reader=(()=>{
  }
  function close(){
   if(!visible)return
+  PracticeUI.close();pauseStudy()
   if(run)togglePlay()
   leaveSession()
   set(prev.speed);meter.value=prev.meter;meter.onchange();countdown.value=prev.count;countdown.onchange();elapsedMs=prev.elapsed;displayTime()
@@ -1387,9 +1440,7 @@ const reader=(()=>{
  new MutationObserver(()=>{if(visible)pulseUI()}).observe(dots,{childList:true})
  function pulse(){if(finished)return;togglePlay();pulseUI()}
  function speed(d){set(b+d);tempoBox.dataset.speed=b;tempoBox.innerHTML=b+' <small>BPM</small>';if(run)next=Math.min(next,ctx.currentTime+60/b)}
- let y0,s0
- tempoBox.onpointerdown=e=>{tempoBox.setPointerCapture(e.pointerId);y0=e.clientY;s0=b}
- tempoBox.onpointermove=e=>{if(tempoBox.hasPointerCapture(e.pointerId))speed(s0+Math.round((y0-e.clientY)/2)-b)}
+ tempoBox.onclick=()=>PracticeUI.tempo(tempoBox,{get:()=>b,set:v=>speed(v-b),enabled:()=>run,toggle:pulse})
  function change(h){
   if(part===h)return
   let old=time()??0;part=h;makeTimes();at=times.findIndex(t=>t>=old)
@@ -1397,6 +1448,7 @@ const reader=(()=>{
   resetStep()
  }
  function resetStep(){
+  pauseStudy()
   if(finished){begin(id);finished=false;tries=hits=0}
   pos=at;ok.clear();miss=bad=-1;paint();follow(false)
  }
@@ -1424,6 +1476,7 @@ const reader=(()=>{
   const spread=scoreId==='11:3'?1.72:['11:4','11:5','11:6'].includes(scoreId)?1.2:1
   let count=Math.min(6,Math.max(2,Math.floor((real+40)*spread/207)))
   if(measureCount===17&&real>=780)count=6
+  if(+rowSetting.value)count=+rowSetting.value
   const rows=Math.ceil(measureCount/count),per=Math.floor(measureCount/rows),rem=measureCount%rows
   let html='',m=0
   for(let line=0;line<rows;line++){
@@ -1440,7 +1493,7 @@ const reader=(()=>{
     const coord=t=>bx+Math.min(30,bw*.2)+(bw-Math.min(35,bw*.22))*(t-bt)/beats
     deco+='<text x="'+(bx+1)+'" y="18" font-size="13" font-family="Arial" fill="#858d9d">'+(j+1)+'</text><path d="M'+(bx+bw)+' 35V175" stroke="#22252c" stroke-width="'+(j+1===measureCount?4:1.1)+'"/>'
     if(j+1===measureCount)deco+='<path d="M'+(bx+bw-6)+' 35V175" stroke="#22252c" stroke-width="1.25"/>'
-    for(let k=bt;k<bt+beats;k++)hilite+='<rect class="cue" data-t="'+k+'" x="'+(coord(k)-13)+'" y="23" width="26" height="170" rx="9"/>'
+    for(let k=bt;k<bt+beats;k++)hilite+='<rect class="cue" data-t="'+k+'" x="'+(coord(k)-1.3)+'" y="23" width="2.6" height="170" rx="9"/>'
     for(const [h,tr] of tracks.entries())for(const n of tr)if(n.t>=bt&&n.t<bt+beats)events+=note(n,coord(n.t),bases[h])
     if(scoreId==='11:7'&&j===6)events+='<path d="M'+(coord(bt)-3)+' 44l6 9-5 8 6 6q-9 -5 -7 4q-6 -7 1 -8l-4 -5 6 -8z" fill="#242730"/>'
     touch+='<rect data-bar="'+j+'" x="'+bx+'" y="6" width="'+bw+'" height="192" class="barTarget"><title>跳到第 '+(j+1)+' 小节</title></rect>'
@@ -1452,6 +1505,8 @@ const reader=(()=>{
  }
  function paint(){
   const todo=remaining(),cur=time(),wrong=bad>=0
+  start.textContent=finished?'再练':transport==='wait'?'听音':playing?'暂停':'开始'
+  all('[data-study]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.study===transport)))
   all('[data-hand]').forEach(el=>el.setAttribute('aria-pressed',String(+el.dataset.hand===part)))
   all('.note').forEach(el=>{
    const h=+el.dataset.h,t=+el.dataset.t
@@ -1462,8 +1517,7 @@ const reader=(()=>{
   find('#progressFill').style.width=100*at/times.length+'%'
   find('.barCount').textContent=(finished?measureCount:startOfBar()+1)+' / '+measureCount+' 小节'
   find('.scorePct').textContent=(root.clientWidth<380?'':'正确率 ')+pct(hits,tries)
-  const pending=todo.map(n=>n.n).sort((a,b)=>a-b).map(pitch).join(' + ')
-  status.textContent=finished?'已完成 · '+hits+' / '+tries+' 次正确':wrong?'弹了 '+pitch(bad)+'，请弹 '+pending:ok.size?'还需 '+pending:'请弹 '+pending
+  status.textContent=finished?'已完成 · '+hits+' / '+tries+' 次正确':''
   status.className='statusText'+(wrong?' error':finished||ok.size?' good':'')
   board.hidden=finished;find('.finishBox').hidden=!finished;find('.boardLegend').hidden=finished
   pulseButton.disabled=finished;hideButton.hidden=finished
@@ -1482,16 +1536,20 @@ const reader=(()=>{
   if(r.bottom>view.bottom+1||r.top<view.top-1)scroll.scrollTo({top:scroll.scrollTop+r.top-view.top-10,behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'})
  }
  function hit(n){
-  if(!visible||finished)return
+  if(!visible||finished||transport==='demo')return
   soundNote(n)
+  if(transport==='tempo'&&!playing)return
   let todo=remaining(),matched=todo.find(a=>a.n===n)
   if(nowNotes().some(a=>a.n===n&&ok.has(a.h)))return
   logAnswer(!!matched);tries++
   if(!matched){bad=n;miss=todo.sort((a,b)=>Math.abs(a.n-n)-Math.abs(b.n-n))[0].h;paint();follow();return}
   hits++;ok.add(matched.h);bad=miss=-1
-  if(remaining().length===0){
+  if(remaining().length===0&&transport==='wait'){
    at++;pos=at;ok.clear()
-   if(at===times.length){finished=true;if(run)togglePlay();leaveSession();pos=0}
+   if(at===times.length){
+    if(looping){at=pos=0;beat=0}
+    else{finished=true;if(run)togglePlay();leaveSession();pos=0}
+   }
   }
   paint();follow()
  }
@@ -1501,7 +1559,7 @@ const reader=(()=>{
  all('[data-hand]').forEach(el=>el.onclick=()=>change(Number(el.dataset.hand)))
  systems.addEventListener('click',e=>{const r=e.target.closest('[data-bar]');if(r)jump(Number(r.dataset.bar))})
  window.addEventListener('keydown',e=>{
-  if(!visible||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return
+  if(!visible||e.target.tagName==='SELECT'||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return
   if(e.key==='Escape'){exit();return}
   if(e.key==='Enter'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
   const idx=['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon','Quote','Enter'].indexOf(e.code)
@@ -1530,4 +1588,4 @@ if('serviceWorker' in navigator && window.isSecureContext){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)reg.update().catch(()=>{})})
  }).catch(()=>{offlineState='未完成离线缓存，请联网重新打开';updateBadge()})
 }else{offlineState='当前浏览器或地址不支持离线缓存';updateBadge()}
-</script><script src="./library.js"></script></body></html>
+</script><script src="./practice.js"></script><script src="./library.js"></script></body></html>
