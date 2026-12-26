@@ -201,7 +201,7 @@ body{background:#e8edf5}#shell{padding:0;width:min(100vw,418px);min-height:800px
 @media(max-height:650px){#shell main:not([hidden]){gap:10px;padding:14px 16px}.controlRow{margin-bottom:9px}#dots{margin:18px 0 13px}.metro{min-height:175px}.switches{padding:9px 4px}#shell main .quick button{min-height:64px;aspect-ratio:1.4}}
 @media(max-width:355px){.switches label{font-size:12px}.statLine b{font-size:22px}.entry{gap:8px}.entry b{font-size:13px}.entry .sub{font-size:11px}}
 </style>
-<link rel="stylesheet" href="./library.css"><body><div id="shell" style="display:block"><div id="page" style="border-radius:0;background:transparent"></div><aside id="tabs" style="pointer-events:auto;top:auto"></aside></div>
+<link rel="stylesheet" href="./library.css"><link rel="stylesheet" href="./covers.css"><body><div id="shell" style="display:block"><div id="page" style="border-radius:0;background:transparent"></div><aside id="tabs" style="pointer-events:auto;top:auto"></aside></div>
 <script>
 const shell=document.querySelector('#shell'),main=document.querySelector('main'),page=document.querySelector('#page'),tabs=document.querySelector('#tabs')
 shell.insertBefore(main,tabs)
@@ -702,7 +702,6 @@ const drill=(()=>{
 .binding{display:block;width:100%;aspect-ratio:108/150;position:relative;isolation:isolate;border-radius:3px 7px 7px 3px;background:#eee8db;box-shadow:0 7px 9px -5px #16213d4d,0 1px 3px #0002}
 .binding:before{content:'';position:absolute;inset:4px 0 -2px 2px;border-radius:3px 6px 6px 2px;background:repeating-linear-gradient(0deg,#dfdacf 0 1px,#fff 1px 2px);border-bottom:1px solid #0002}
 .jacket{position:absolute;inset:0;overflow:hidden;border-radius:inherit;transform-origin:0 50%;box-shadow:inset 0 0 1px #0005;backface-visibility:hidden}
-.jacket svg{width:100%;height:100%}
 .jacket:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0004,transparent 3%,#fff3 5%,#0002 7%,transparent 9%,#fff1 70%,#0001)}
 .volume b,.volume .meta{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .volume b{font-size:14px;margin:12px 0 3px;font-weight:600}
@@ -736,33 +735,26 @@ const drill=(()=>{
 </style>
 <script>
 const collection=[
- ['拜厄','钢琴基本教程','BEYER','Op. 101',106,'入门','#18426b','#91c9db','#ffdb91',0,'11'],
- ['车尔尼','钢琴初步教程','CZERNY','Op. 599',100,'入门','#963c2b','#ed9271','#ffdb98',1,'13'],
- ['哈农','钢琴练指法','HANON','60 Exercises',60,'技巧','#15554b','#80c6ac','#ffdf97',2],
- ['车尔尼','流畅练习曲','CZERNY','Op. 849',30,'技巧','#493a7c','#af9bd9','#f6cf9a',3],
- ['布格缪勒','简易练习曲','BURGMÜLLER','Op. 100',25,'入门','#87501a','#e9b457','#fff2bb',4],
- ['车尔尼','快速练习曲','CZERNY','Op. 299',40,'技巧','#1a4960','#6cb4ce','#f3d8bb',5],
- ['巴赫','二部创意曲','BACH','BWV 772–786',15,'复调','#682d40','#d58089','#ffe0ae',2],
- ['巴赫','三部创意曲','BACH','BWV 787–801',15,'复调','#2c453b','#78a78a','#f9d8a0',3],
- ['布格缪勒','性格练习曲','BURGMÜLLER','Op. 109',18,'技巧','#3a4876','#98acd3','#ffd18c',0],
- ['车尔尼','手指灵巧练习曲','CZERNY','Op. 740',50,'技巧','#3b3543','#9885a3','#f9ca94',1],
- ['车尔尼','渐进练习曲','CZERNY','Op. 139',100,'入门','#90503c','#e3a181','#fff2ca',5],
- ['车尔尼','钢琴音型练习曲','CZERNY','Op. 261',125,'技巧','#1b5162','#68b2ad','#ffe0a3',4]
+ ['拜厄','钢琴基本教程','BEYER','Op. 101',106,'入门','11'],
+ ['车尔尼','钢琴初步教程','CZERNY','Op. 599',100,'入门','13'],
+ ['哈农','钢琴练指法','HANON','60 Exercises',60,'技巧'],
+ ['车尔尼','流畅练习曲','CZERNY','Op. 849',30,'技巧'],
+ ['布格缪勒','简易练习曲','BURGMÜLLER','Op. 100',25,'入门'],
+ ['车尔尼','快速练习曲','CZERNY','Op. 299',40,'技巧'],
+ ['巴赫','二部创意曲','BACH','BWV 772–786',15,'复调'],
+ ['巴赫','三部创意曲','BACH','BWV 787–801',15,'复调'],
+ ['布格缪勒','性格练习曲','BURGMÜLLER','Op. 109',18,'技巧'],
+ ['车尔尼','手指灵巧练习曲','CZERNY','Op. 740',50,'技巧'],
+ ['车尔尼','渐进练习曲','CZERNY','Op. 139',100,'入门'],
+ ['车尔尼','钢琴音型练习曲','CZERNY','Op. 261',125,'技巧']
 ]
 const series=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('')
 function jacket(k){
- const [author,title,latin,op,total,cat,base,ink,gold,design]=collection[k]
- let art=''
- if(design===0)art=`<circle cx="76" cy="79" r="18" fill="${gold}"/><path d="M0 97 Q25 65 61 90 T114 80 V150H0" fill="${ink}"/><path d="M0 79Q29 80 49 105T115 93V150H0" fill="${base}"/>`+series(9,j=>`<path d="M0 ${86+j*4} Q25 ${87+j*4} 45 ${106+j*4}T114 ${100+j*4}" stroke="${gold}" fill="none" stroke-width=".7"/>`)
- if(design===1)art=`<circle cx="54" cy="107" r="44" fill="${ink}"/><circle cx="54" cy="107" r="28" fill="${gold}"/><path d="M0 117L108 77V150H0" fill="${base}"/>`+series(13,j=>`<path d="M${j*9} ${117-j*3.33}v48" stroke="${gold}" stroke-width=".8"/>${[2,6].includes(j%7)?'':'<path d="M'+j*9+' '+(117-j*3.33)+'v21" stroke="'+ink+'" stroke-width="4"/>'}`)
- if(design===2)art=series(11,j=>`<path d="M${12+j*3} 150V107 a${44-j*3} ${44-j*3} 0 0 1 ${88-j*6} 0 V150" stroke="${j%3?ink:gold}" stroke-width="1.3" fill="none"/>`)+`<circle cx="56" cy="110" r="9" fill="${gold}"/>`
- if(design===3)art=series(23,j=>`<ellipse cx="55" cy="107" rx="47" ry="16" fill="none" stroke="${j%3?ink:gold}" stroke-width=".85" transform="rotate(${j*8} 55 107)"/>`)+`<circle cx="55" cy="107" r="10" fill="${gold}"/>`
- if(design===4)art=`<circle cx="57" cy="104" r="40" fill="${ink}"/>`+series(12,j=>`<ellipse transform="rotate(${j*30} 57 104)" cx="57" cy="83" rx="6" ry="23" fill="${j%2?base:gold}"/>`)+`<circle cx="57" cy="104" r="11" fill="${ink}"/>`
- if(design===5)art=`<circle cx="36" cy="82" r="16" fill="${gold}"/>`+series(15,j=>`<path d="M0 ${98+j*4}C46 ${142+j*3} 69 ${48+j*5} 112 ${74+j*5}" fill="none" stroke="${j%4?ink:gold}" stroke-width="1.6"/>`)
- return `<span class="binding" aria-hidden="true"><span class="jacket"><svg viewBox="0 0 108 150"><path fill="${base}" d="M0 0H108V150H0Z"/><g text-anchor="middle" font-family="Georgia,Times New Roman,serif" fill="#fff7e6"><text x="56" y="25" font-size="${latin.length>8?10.5:14}" letter-spacing="1">${latin}</text><path d="M39 33h34" stroke="${gold}" stroke-width=".8"/><text x="56" y="50" font-style="italic" font-size="${op.length>9?11:15}" fill="${gold}">${op}</text></g>${art}</svg></span></span>`
+ const part=k===6?'二部':k===7?'三部':''
+ return '<span class="binding" aria-hidden="true"><span class="jacket"><span class="bookFace cover'+k+'"></span>'+(part?'<span class="partMark">'+part+'</span>':'')+'</span></span>'
 }
 let category='全部',keyword='',shelfY=0,browse=0,chosen=3
-const keyFor=(k,n)=>collection[k][10]+':'+n
+const keyFor=(k,n)=>collection[k][6]+':'+n
 const sample=(k,n)=>!!data[keyFor(k,n)]
 const defaults=collection.map((_,k)=>k===0?3:1)
 const arrowIcon='<svg width="11" height="20" viewBox="0 0 12 22"><path d="M10 2L2 11L10 20" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -795,7 +787,7 @@ function pick(k,btn){
  ghost.querySelector('.jacket').animate([{transform:'perspective(500px) rotateY(0)'},{transform:'perspective(500px) rotateY(-158deg)'}],{duration:390,delay:100,fill:'forwards',easing:'ease-in-out'})
 }
 function directory(){
- const [a,t,l,o,count]=collection[browse],n=Object.keys(data).filter(x=>x.split(':')[0]===collection[browse][10]).length
+ const [a,t,l,o,count]=collection[browse],n=Object.keys(data).filter(x=>x.split(':')[0]===collection[browse][6]).length
  show(1,`<button class="returnLink" onclick="shelf(true)">${arrowIcon}教材书架</button>
  <span class="bookInfo">${jacket(browse)}<span><h1>${t}</h1><p>${a} · ${o}</p><span class="tagline ${n?'withSample':''}">${n?'蓝点标记可试弹的 '+n+' 条':'目录预览 · 暂无乐谱'}</span></span></span>
  <span class="sheetContent"><span class="indexLine"><h2>选曲</h2><select id="rangePick" aria-label="跳转曲号范围" onchange="turnTo(+this.value)">${series(Math.ceil(count/20),j=>`<option value="${j}">第 ${j*20+1}–${Math.min(count,j*20+20)} 条</option>`)}</select></span>
