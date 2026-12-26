@@ -14,15 +14,24 @@ const Library=(()=>{
  const progress=()=>read('pn.progress')
  const data=()=>Object.fromEntries(keys.map(k=>[k,read(k,null)]))
  const rev=()=>+localStorage.getItem('pn.rev')||0
- async function api(path,method='GET',body,blob=false){
-  const headers={Authorization:'Bearer '+token}
+ async function api(path,method='GET',body,blob=false,session){
+  const key=session?.key||token
+  const headers={Authorization:'Bearer '+key}
   if(body&&!(body instanceof FormData)){headers['Content-Type']='application/json';body=JSON.stringify(body)}
   let r
-  try{r=await fetch(apiBase+path,{method,headers,body,cache:'no-store',referrerPolicy:'no-referrer'})}
+  try{r=await fetch((session?.base||apiBase)+path,{method,headers,body,signal:session?.signal,redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'})}
   catch{throw Error('暂时连不上云端，已缓存的乐谱仍可练习')}
   if(!r.ok){
+   if(r.status===401){
+    if(!session&&key&&key===token){
+     disconnect()
+     onlineMsg='登录已失效，请重新扫码。'
+     if($('#pnList'))account()
+    }
+    throw Object.assign(Error(session?'二维码已失效，请使用最新的私人二维码。':'登录已失效，请重新扫码。'),{status:401})
+   }
    let v=await r.json().catch(()=>({}))
-   throw Object.assign(Error(typeof v.detail==='string'?v.detail:r.status===413?'文件过大，最多 30 MB':'操作失败，请检查文件和连接码'),{status:r.status})
+   throw Object.assign(Error(typeof v.detail==='string'?v.detail:r.status===413?'文件过大，最多 30 MB':'操作失败，请检查文件和网络'),{status:r.status})
   }
   return blob?r.blob():r.json()
  }
@@ -88,32 +97,168 @@ const Library=(()=>{
   localStorage.removeItem('pn.pending')
   location.reload()
  }
+ function disconnect(){
+  localStorage.removeItem('pn.key');localStorage.removeItem('pn.api')
+  token='';apiBase=new URL('/api/',location.origin).href;onlineMsg=''
+ }
  function account(){
-  view(backBtn('shelf()','教材')+'<div class="pnCard"><h3>'+icon('cloud')+' 个人同步</h3>'+(!token?
-   '<p>输入个人连接码，打开你的私人曲库。乐谱和记录只同步到你的服务器。</p><input id="pnCode" autocomplete="off" type="password" placeholder="个人连接码">'+btn('连接并打开曲库','login()','pnPrimary'):
+  view(backBtn('shelf()','教材')+'<div class="pnCard"><h3>'+icon('cloud')+(!token?' 我的曲库':' 个人同步')+'</h3>'+(!token?
+   '<div id="pnLogin"><p>首次登录请扫描电脑上的私人二维码。以后在这里打开曲库就能直接练习。</p>'+
+   '<div id="pnCamera" hidden><video muted playsinline autoplay></video>'+btn('取消扫码','stopScan()','pnLink')+'</div>'+
+   btn('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M3 12h18"/></svg> 扫码登录','scan()','pnPrimary')+
+   btn('从相册选择','album()','pnLink')+'<input hidden id="pnPhoto" type="file" accept="image/*" onchange="Library.photo(this)">'+
+   tag('仅在本机识别。二维码可用于登录，请勿分享。')+'</div>':
    '<p>已连接私人曲库。练习记录、错题和进度会自动备份。若两台设备都有更新，请手动选择版本。</p>'+btn('查看我的曲库','open()','pnPrimary')+btn('立即备份本机记录','sync(true)','pnLink')+btn('从云端恢复记录','pull()','pnLink'))+
-   '<div id="pnMsg"></div></div><div class="pnCard"><h3>本机练习记录</h3>'+btn('导出记录备份','backup()','pnLink')+'<label class="pnLink">导入记录备份<input hidden type="file" accept=".json" onchange="Library.importBackup(this)"></label>'+
+   '<div id="pnMsg" role="status"></div></div><div class="pnCard"><h3>本机练习记录</h3>'+btn('导出记录备份','backup()','pnLink')+'<label class="pnLink">导入记录备份<input hidden type="file" accept=".json" onchange="Library.importBackup(this)"></label>'+
    (read('pn.previous',null)?btn('还原上一次替换前的记录','undoRestore()','pnLink'):'')+'</div>'+(token?btn('断开此设备','logout()','pnLink'):''))
   note(onlineMsg)
  }
- async function login(code){
-  const old=token,previous=apiBase
-  const entry=(code||$('#pnCode')?.value||'').trim()
-  const parts=entry.match(/^(?:(\d{1,3}(?:\.\d{1,3}){3})\|)?([\w-]{43})$/)
-  if(!parts)return note('请粘贴完整的个人连接码')
-  if(parts[1])apiBase='https://'+parts[1]+'/api/'
-  else if(location.hostname.endsWith('.github.io')&&!localStorage.getItem('pn.api'))return note('请粘贴包含服务器地址的完整连接码')
-  token=parts[2]
-  try{
-   const snap=await api('records')
-   localStorage.setItem('pn.api',apiBase)
-   localStorage.setItem('pn.key',token)
-   if(snap.revision&&!Object.values(data()).some(o=>o&&Object.keys(o).length)){localStorage.setItem('pn.rev',snap.revision);restore(snap.data);return}
-   if(snap.revision!==rev()&&snap.revision){onlineMsg='云端已有记录，请选择恢复或备份本机记录';account();return}
-   if(!snap.revision&&Object.values(data()).some(o=>o&&Object.keys(o).length))dirty=true
-   await open();sync()
-  }catch(e){token=old;apiBase=previous;account();note(e.message)}
+ // Only this server can receive a key or a practice backup. Never follow a scanned URL.
+ const serverHash='f572d7591d2cffdfe7c5f69c1aa4155d64f85252ab3ea0e67e1bce8c51e18a10'
+ let decoder,reading
+ function loadDecoder(){
+  if(!decoder)decoder=new Promise((resolve,reject)=>{
+   const script=document.createElement('script')
+   script.src='./jsQR.js'
+   script.onload=()=>resolve(window.jsQR)
+   script.onerror=()=>{decoder=null;reject(Error('扫码组件加载失败，请联网重新打开。'))}
+   document.head.append(script)
+  })
+  return decoder
  }
+ function stopCamera(s){
+  clearTimeout(s.timer)
+  s.stream?.getTracks().forEach(t=>t.stop())
+  s.stream=null
+  s.video.srcObject=null
+  s.video.parentNode.hidden=true
+  s.panel.querySelector('.pnPrimary').hidden=false
+ }
+ function stopScan(){
+  const s=reading
+  if(!s)return
+  reading=null
+  stopCamera(s)
+  s.abort.abort()
+  s.watch.disconnect()
+  if(s.panel.isConnected){
+   s.panel.querySelectorAll('button').forEach(b=>b.disabled=false)
+   note('')
+  }
+ }
+ function startScan(){
+  stopScan()
+  const panel=$('#pnLogin')
+  if(!panel||token)return
+  const s={panel,video:panel.querySelector('video'),abort:new AbortController()}
+  s.active=()=>s===reading&&panel.isConnected
+  s.watch=new MutationObserver(()=>{if(!panel.isConnected&&s===reading)stopScan()})
+  s.watch.observe(panel.parentElement.parentElement.parentElement,{childList:true})
+  reading=s
+  note('')
+  return s
+ }
+ window.addEventListener('pagehide',stopScan)
+ document.addEventListener('visibilitychange',()=>{if(document.hidden&&reading?.camera)stopScan()})
+ function detect(s,source,limit){
+  const w=source.videoWidth||source.naturalWidth,h=source.videoHeight||source.naturalHeight
+  if(!w||!h)return
+  const scale=Math.min(1,limit/Math.max(w,h))
+  const canvas=s.canvas??=document.createElement('canvas')
+  canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  ctx.drawImage(source,0,0,canvas.width,canvas.height)
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height)
+  return s.decode(pixels.data,canvas.width,canvas.height,{inversionAttempts:'dontInvert'})?.data
+ }
+ function failScan(s,msg){
+  if(s.active()){stopScan();note(msg)}
+ }
+ async function scan(){
+  const s=startScan()
+  if(!s)return
+  s.camera=true
+  const video=s.video
+  video.parentNode.hidden=false
+  s.panel.querySelector('.pnPrimary').hidden=true
+  note('请允许使用相机，并将二维码对准取景框。')
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})
+   if(!s.active()){stream.getTracks().forEach(t=>t.stop());return}
+   s.stream=stream
+   video.srcObject=stream
+   video.muted=true
+   await video.play()
+   if(!s.active())return
+   s.decode=await loadDecoder()
+   function frame(){
+    if(!s.active())return
+    try{
+     const value=video.readyState>=2&&detect(s,video,840)
+     if(value){login(s,value);return}
+     s.timer=setTimeout(frame,200)
+    }catch{failScan(s,'无法读取画面，请从相册选择二维码。')}
+   }
+   frame()
+  }catch{failScan(s,'无法使用相机，请允许相机权限，或从相册选择二维码。')}
+ }
+ function album(){stopScan();$('#pnPhoto').click()}
+ async function photo(input){
+  const file=input.files[0];input.value=''
+  if(!file)return
+  const s=startScan()
+  if(!s)return
+  const img=new Image(),url=URL.createObjectURL(file)
+  note('正在本机识别…')
+  try{
+   img.src=url
+   await img.decode()
+   if(!s.active())return
+   s.decode=await loadDecoder()
+   if(!s.active())return
+   const value=detect(s,img,1600)
+   if(value)login(s,value)
+   else failScan(s,'未识别到二维码，请换一张清晰、完整的图片。')
+  }catch{failScan(s,'无法读取图片，请选择清晰的二维码截图。')}
+  finally{URL.revokeObjectURL(url)}
+ }
+ async function login(s,value){
+  if(!s?.active())return
+  s.camera=false
+  stopCamera(s)
+  s.panel.querySelectorAll('button').forEach(b=>b.disabled=true)
+  note('正在登录…')
+  try{
+   const match=value.match(/^(https:\/\/\d{1,3}(?:\.\d{1,3}){3})\/#connect=([a-zA-Z0-9_-]{43})$/)
+   if(!match)throw Error('请使用 PianoNote 私人登录二维码。')
+   const [,origin,key]=match
+   const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(origin))
+   const hash=Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')
+   if(hash!==serverHash)throw Error('二维码与当前曲库不匹配，请使用自己的私人二维码。')
+   if(!s.active())return
+   const base=origin+'/api/'
+   s.timer=setTimeout(()=>failScan(s,'登录超时，请检查网络后重新扫码。'),15000)
+   const snap=await api('records','GET',undefined,false,{base,key,signal:s.abort.signal})
+   if(!s.active())return
+   localStorage.setItem('pn.api',base)
+   localStorage.setItem('pn.key',key)
+   token=key;apiBase=base;onlineMsg=''
+   stopScan()
+   const local=Object.values(data()).some(o=>o&&Object.keys(o).length)
+   if(snap.revision&&!local){
+    localStorage.setItem('pn.rev',snap.revision)
+    sessionStorage.setItem('pn.afterLogin','1')
+    restore(snap.data);return
+   }
+   if(snap.revision&&snap.revision!==rev()){onlineMsg='云端已有记录，请选择恢复或备份本机记录';account();return}
+   if(!snap.revision&&local)dirty=true
+   await open();sync()
+  }catch(e){
+   if(token){account();note('登录成功，记录恢复失败，请手动恢复。')}
+   else failScan(s,e.message)
+  }
+ }
+
  async function sync(force=false){
   if(!token||committing||!navigator.onLine)return
   const d=data(),raw=JSON.stringify(d)
@@ -429,11 +574,19 @@ const Library=(()=>{
  function exit(){stop();bitmap=null;loading=null;bitmapKey='';leaveSession();root.hidden=true;root.innerHTML='';document.body.classList.remove('studying');detail(focus.id);dirty=true;sync()}
  document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();if(!root.hidden)paint()}})
  const code=location.hash.match(/^#connect=([a-zA-Z0-9_-]{43})$/)?.[1]
- if(code){history.replaceState(null,'',location.pathname);account();login(code)}
+ if(code){
+  history.replaceState(null,'',location.pathname)
+  if(token)open()
+  else{account();login(startScan(),location.origin+'/#connect='+code)}
+ }
+ else if(token&&sessionStorage.getItem('pn.afterLogin')){
+  sessionStorage.removeItem('pn.afterLogin')
+  open()
+ }
  else if(token&&localStorage.getItem('pn.pending'))sync()
- return {open,account,login,refresh,detail,renderList,bar,shelf:()=>shelf(),backup,importBackup,upload,sync,pull,remove,source,rename,fav,exportData,
+ return {open,account,scan,stopScan,album,photo,refresh,detail,renderList,bar,shelf:()=>shelf(),backup,importBackup,upload,sync,pull,remove,source,rename,fav,exportData,
   title:uid=>esc(read('pn.titles')[uid]||'我的曲目'),status:()=>esc(onlineMsg||(token?'已关联私人曲库':'个人同步与备份')),
-  logout(){if(confirm('断开后仍保留这台设备上的本地数据。')){localStorage.removeItem('pn.key');localStorage.removeItem('pn.api');token='';onlineMsg='';account()}},
+  logout(){if(confirm('断开后仍保留这台设备上的本地数据。')){disconnect();account()}},
   undoRestore(){if(confirm('还原上次替换前的记录？'))restore(read('pn.previous'))},
   choose,edit,adjust,addNote,delNote,commit,changeBar,undo,hear,cancel(){stop();detail(focus.id)},
   drillBar(j){$('#fromBar').value=$('#toBar').value=j+1;$('#pnRepeat').checked=true;play(true)},
