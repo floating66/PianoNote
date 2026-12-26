@@ -238,6 +238,7 @@ function go(i){
  if(i===1)shelf()
  if(i===2)drill.enter()
  if(i===3)records()
+ window.dispatchEvent(new Event('pn-screen'))
 }
 
 const names='C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')
@@ -337,7 +338,7 @@ const practiceStats=(()=>{
   const row=day[tag]??={n:0,solo:0,help:0,elapsed:0,correct:0}
   row.n++;row.solo+=Number(good&&!g.assist);row.help+=Number(!!g.assist);row.correct+=Number(good)
   row.elapsed+=Math.round(g.spent||0)
-  try{localStorage.setItem(key,JSON.stringify(rows))}catch{saved=false}
+  try{localStorage.setItem(key,JSON.stringify(rows));window.dispatchEvent(new Event('pn-record'))}catch{saved=false}
  }
  function html(date){
   const data=Object.entries(rows[date]||{})
@@ -350,7 +351,7 @@ const practiceStats=(()=>{
   ${data.sort((a,b)=>a[1].solo/a[1].n-b[1].solo/b[1].n).map(([tag,r])=>`<span class="topicGrid"><span>${tag.replace(/[<>&]/g,'')}</span><span>${r.solo}/${r.n}</span><span>${pct(r.correct,r.n)}</span><span>${seconds(r.elapsed,r.n)}</span></span>`).join('')}
   <details class="recordNote"><summary>统计说明</summary>独立正确率为未使用提示且一次答对的题数占比。正确率包含提示后答对的题。平均用时只计本页作答时间，切出页面即暂停，连续无操作的每段最多计 90 秒。只统计新版练习页已提交的题目。</details></span>`
  }
- return {pause,start,add,html}
+ return {pause,start,add,html,reset(value){pause();rows=value||{}}}
 })()
 
 const drill=(()=>{
@@ -414,7 +415,7 @@ const drill=(()=>{
  }
  const group=(items)=>({items,i:0,hits:0,rounds:0,stars:0,values:[],slot:0,graded:false})
  let state,which=1,kind='daily',slotOct=4,alter=0,saveFail=false
- function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch{saveFail=true}}
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(state));window.dispatchEvent(new Event('pn-record'))}catch{saveFail=true}}
  function load(){
   if(!state){try{state=JSON.parse(localStorage.getItem(KEY))}catch{}}
   if(state?.date!==dayKey()){
@@ -678,7 +679,7 @@ const drill=(()=>{
  }
  function again(){state.extras[which]=extra(which);setKind('more')}
  function star(){const g=current();g.stars=(g.stars+1)%3;save();draw()}
- return {listen(){listening=!listening;draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
+ return {reset(){state=null;kind='daily'},listen(){listening=!listening;draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
 })()
 </script>
 <style>
@@ -817,7 +818,7 @@ try{ledger=JSON.parse(localStorage.getItem(logsKey)||'{}')||{}}catch{saved=false
 const pad=n=>String(n).padStart(2,'0')
 function dayKey(d=new Date()){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function moveDay(key,offset){const d=new Date(key+'T12:00:00');d.setDate(d.getDate()+offset);return dayKey(d)}
-function storeLogs(){try{localStorage.setItem(logsKey,JSON.stringify(ledger));saved=true}catch{saved=false}}
+function storeLogs(){try{localStorage.setItem(logsKey,JSON.stringify(ledger));window.dispatchEvent(new Event('pn-record'));saved=true}catch{saved=false}}
 function item(k,day){
  const list=ledger[day]??={}
  return list[k]??={ms:0,n:0,hit:0}
@@ -938,7 +939,7 @@ function records(key=dayKey(),sample=false){
  <h2 class="statsTitle">练习明细<span>${sum.n?sum.hit+' / '+sum.n+' 正确':''}</span></h2>
  <span class="entries">${Object.entries(list).sort((a,b)=>b[1].ms-a[1].ms).map(([k,r])=>recordRow(k,r)).join('')||`<span class="emptyRecords">这一天还没有练习记录${sample?'':'<button onclick="go(1)">去选曲</button>'}</span>`}</span>
  ${sample?'':practiceStats.html(currentDay)}
- <span class="recordOptions"><span>${sample?'仅供预览':saved?'记录保存在本机':'无法保存，仅本次有效'}</span>${currentDay!==today?'<button onclick="records(dayKey(),example)">回到今天</button>':''}${sample?'':'<button onclick="records(dayKey(),true)">查看示例</button>'}</span>
+ <span class="recordOptions"><span>${sample?'仅供预览':saved?'本机副本已保存':'无法保存，仅本次有效'}</span>${currentDay!==today?'<button onclick="records(dayKey(),example)">回到今天</button>':''}${sample?'':'<button onclick="records(dayKey(),true)">查看示例</button>'}</span>
  <button id="pnSync" class="pnLink" onclick="Library.account()">${Library.status()}</button><details class="recordNote"><summary>时长和正确率怎么算？</summary>跟练和答题从进入练习到离开，首次作答后才计入，超过 60 秒无操作暂停。节拍器单独运行计为自由练习，重叠时间只计一次。每日训练按整题首次提交评分，每个空都正确才算答对。曲谱按每次按键计算，包含重试。曲目按当天练过的不同曲号计数。</details><span id="offlineBadge"></span>`)
  updateBadge()
 }

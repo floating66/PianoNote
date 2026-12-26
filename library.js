@@ -4,13 +4,13 @@ const Library=(()=>{
  const keys=['piano.practice.v1','piano.insights.1','piano.drills.2','pn.progress','pn.titles']
  const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
  const read=(k,d={})=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
- const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v))
+ const save=(k,v)=>{localStorage.setItem(k,JSON.stringify(v));if(keys.includes(k))changed()}
  const tag=(s='')=>'<span class="pnSub">'+esc(s)+'</span>'
  const btn=(label,act,cls='',attrs='')=>'<button type="button" class="'+cls+'" '+attrs+' onclick="Library.'+act+'">'+label+'</button>'
  const backBtn=(act,label='返回')=>btn('‹ '+label,act,'pnBack')
  const icons={add:'M12 5v14M5 12h14',cloud:'M7 18H6a5 5 0 010-10 7 7 0 0113 1 4.5 4.5 0 010 9h-2M12 20V10m-4 4 4-4 4 4',file:'M6 2h8l5 5v15H5V2h1m8 0v6h5m-7 9v-6l4-1m-4 7a2 1.6 0 1 1-4 0 2 1.6 0 1 1 4 0',star:'M12 3l3 6 6 .8-4.6 4.6 1.2 6.3-5.6-3-5.6 3 1.2-6.3L3 9.8 9 9z'}
  const icon=i=>'<svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">'+('<path d="'+icons[i]+'"/>')+'</svg>'
- let token=localStorage.getItem('pn.key')||'',list=[],filter=1,focus=null,poll,dbp,onlineMsg='',dirty=false,committing=false
+ let token=localStorage.getItem('pn.key')||'',list=[],filter=1,focus=null,poll,dbp,onlineMsg=''
  const progress=()=>read('pn.progress')
  const data=()=>Object.fromEntries(keys.map(k=>[k,read(k,null)]))
  const rev=()=>+localStorage.getItem('pn.rev')||0
@@ -90,16 +90,9 @@ const Library=(()=>{
  }
  function download(v,name){const a=document.createElement('a');a.href=URL.createObjectURL(v);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
  function backup(){download(new Blob([JSON.stringify({PianoNote:1,data:data()})],{type:'application/json'}),'PianoNote-'+dayKey()+'.json')}
- function restore(d){
-  if(!d||!keys.every(k=>k in d&&(!d[k]||typeof d[k]==='object')))throw Error('无法识别这份备份')
-  save('pn.previous',data())
-  for(const k of keys)if(d[k]!=null)save(k,d[k]);else localStorage.removeItem(k)
-  localStorage.removeItem('pn.pending')
-  location.reload()
- }
  function disconnect(){
   localStorage.removeItem('pn.key');localStorage.removeItem('pn.api')
-  token='';apiBase=new URL('/api/',location.origin).href;onlineMsg=''
+  clash=null;token='';apiBase=new URL('/api/',location.origin).href;onlineMsg=''
  }
  function account(){
   view(backBtn('shelf()','教材')+'<div class="pnCard"><h3>'+icon('cloud')+(!token?' 我的曲库':' 个人同步')+'</h3>'+(!token?
@@ -108,10 +101,12 @@ const Library=(()=>{
    btn('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m8 0h4a1 1 0 0 0 1-1v-4M3 12h18"/></svg> 扫码登录','scan()','pnPrimary')+
    btn('从相册选择','album()','pnLink')+'<input hidden id="pnPhoto" type="file" accept="image/*" onchange="Library.photo(this)">'+
    tag('仅在本机识别。二维码可用于登录，请勿分享。')+'</div>':
-   '<p>已连接私人曲库。练习记录、错题和进度会自动备份。若两台设备都有更新，请手动选择版本。</p>'+btn('查看我的曲库','open()','pnPrimary')+btn('立即备份本机记录','sync(true)','pnLink')+btn('从云端恢复记录','pull()','pnLink'))+
+   '<p id="pnState" role="status"></p><div id="pnChoice" hidden></div>'+
+   btn('查看我的曲库','open()','pnPrimary')+btn('立即同步','sync(true)','pnLink','id="pnManual"')+
+   '<details><summary class="pnLink" onclick="Library.historyList()">下载历史备份</summary><div id="pnHistory"></div></details>')+
    '<div id="pnMsg" role="status"></div></div><div class="pnCard"><h3>本机练习记录</h3>'+btn('导出记录备份','backup()','pnLink')+'<label class="pnLink">导入记录备份<input hidden type="file" accept=".json" onchange="Library.importBackup(this)"></label>'+
    (read('pn.previous',null)?btn('还原上一次替换前的记录','undoRestore()','pnLink'):'')+'</div>'+(token?btn('断开此设备','logout()','pnLink'):''))
-  note(onlineMsg)
+  note(onlineMsg);displaySync();if(token)sync()
  }
  // Only this server can receive a key or a practice backup. Never follow a scanned URL.
  const serverHash='f572d7591d2cffdfe7c5f69c1aa4155d64f85252ab3ea0e67e1bce8c51e18a10'
@@ -244,57 +239,188 @@ const Library=(()=>{
    localStorage.setItem('pn.key',key)
    token=key;apiBase=base;onlineMsg=''
    stopScan()
-   const local=Object.values(data()).some(o=>o&&Object.keys(o).length)
-   if(snap.revision&&!local){
-    localStorage.setItem('pn.rev',snap.revision)
-    sessionStorage.setItem('pn.afterLogin','1')
-    restore(snap.data);return
-   }
-   if(snap.revision&&snap.revision!==rev()){onlineMsg='云端已有记录，请选择恢复或备份本机记录';account();return}
-   if(!snap.revision&&local)dirty=true
-   await open();sync()
+   await sync(true,null,snap)
+   if(clash||failed){account();return}
+   await open()
   }catch(e){
    if(token){account();note('登录成功，记录恢复失败，请手动恢复。')}
    else failScan(s,e.message)
   }
  }
 
- async function sync(force=false){
-  if(!token||committing||!navigator.onLine)return
-  const d=data(),raw=JSON.stringify(d)
-  if(!Object.values(d).some(Boolean)||(!force&&!localStorage.getItem('pn.pending')&&!dirty))return
-  committing=true
-  try{
-   let revision=rev()
-   if(force){
-    const snap=await api('records')
-    if(snap.revision!==revision&&!confirm('云端有新记录。用这台设备的记录替换它们？'))return
-    revision=snap.revision
-   }
-   const r=await api('records','PUT',{revision,data:d})
-   localStorage.setItem('pn.rev',r.revision)
-   if(raw===JSON.stringify(data())){dirty=false;localStorage.removeItem('pn.pending')}
-   onlineMsg='已备份 · '+new Date(r.changed).toLocaleString('zh-CN')
-  }catch(e){onlineMsg=e.message;if(e.status===409)dirty=false}
-  finally{committing=false;if($('#pnMsg')&&!$('#pnList'))note(onlineMsg);const flag=$('#pnSync');if(flag)flag.textContent=onlineMsg}
+ // Acknowledged content, not just a revision, distinguishes offline edits after a restart.
+ const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
+   Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)
+ const signature=d=>canonical(keys.map(k=>d[k]&&Object.keys(d[k]).length?d[k]:null))
+ const hasData=d=>keys.some(k=>d[k]&&Object.keys(d[k]).length)
+ const valid=d=>d&&keys.every(k=>Object.hasOwn(d,k)&&(d[k]===null||typeof d[k]==='object'&&!Array.isArray(d[k])))
+ const stamp=x=>x?new Date(x).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):''
+ const anchor=()=>read('pn.anchor',null)
+ let clash=null,checking=false,again=false,waiting=false,failed='',observed=signature(data()),timerSync
+ const pending=()=>!!localStorage.getItem('pn.pending')||!!anchor()&&signature(data())!==anchor().signature
+ function status(){
+  if(!token)return onlineMsg||'仅保存在本机 · 扫码同步'
+  const last=stamp(anchor()?.synced)
+  const msg=clash?'版本冲突 · 点击核对':!navigator.onLine?(pending()?'离线 · 待同步':'离线 · 本机记录'):
+    failed|| (waiting?'云端有更新 · 结束练习后恢复':checking?'同步中…':pending()?'待同步':last?'已同步':'正在检查云端')
+  return msg+(last?(msg==='已同步'?' · ':' · 上次同步 ')+last:'')
  }
- async function pull(){
-  try{const snap=await api('records')
-   if(!snap.revision)return note('还没有云端记录')
-   if(confirm('恢复 '+new Date(snap.changed).toLocaleString('zh-CN')+' 的记录？当前记录将保留一份本地副本。')){localStorage.setItem('pn.rev',snap.revision);restore(snap.data)}
+ function displaySync(){
+  const el=$('#pnSync')
+  if(el)el.textContent=status()
+  const label=$('#pnState')
+  if(label)label.textContent=clash?'版本冲突 · 自动同步已暂停':status()
+  const manual=$('#pnManual')
+  if(manual)manual.hidden=!!clash
+  const options=$('#pnChoice')
+  if(options){
+   options.hidden=!clash
+   if(clash)options.innerHTML='<p>两份记录不同，已暂停上传。可以先导出本机记录。</p><p>本机 '+summary(data())+'<br>云端 '+summary(clash.data)+' · '+stamp(clash.changed)+'</p>'+
+    btn('使用云端记录','resolveSync(false)','pnPrimary')+btn('保留本机并更新云端','resolveSync(true)','pnLink')
+  }
+ }
+ function summary(d){
+  const days=Object.values(d[logsKey]||{}),rows=days.flatMap(v=>Object.values(v))
+  return days.length+' 天 · '+Math.floor(rows.reduce((n,r)=>n+(Number(r.ms)||0),0)/1000)+' 秒 · '+rows.reduce((n,r)=>n+(Number(r.n)||0),0)+' 次作答'
+ }
+ function activePractice(){return run||!!activity||page.classList.contains('dailyPage')||document.body.classList.contains('studying')}
+ function replaceLocal(d){
+  if(!valid(d)||!hasData(d))throw Error('记录不完整，未替换本机数据')
+  const old=data()
+  if(hasData(old))save('pn.previous',old)
+  try{
+   for(const k of keys)d[k]==null?localStorage.removeItem(k):save(k,d[k])
+  }catch(e){
+   for(const k of keys)old[k]==null?localStorage.removeItem(k):save(k,old[k])
+   throw e
+  }
+  ledger=d[logsKey]||{}
+  practiceStats.reset(d['piano.insights.1'])
+  drill.reset()
+  observed=signature(d)
+  if($('#pnSync')&&!example)records(currentDay)
+ }
+ function restore(d){
+  if(checking||activePractice())return note('请在练习结束和同步完成后重试')
+  replaceLocal(d)
+  localStorage.setItem('pn.pending','1')
+  // An import or undo is a deliberate local change, never a silent overwrite.
+  localStorage.setItem('pn.review','1')
+  clash=null
+  sync()
+ }
+ function ack(snap,raw){
+  save('pn.anchor',{revision:snap.revision,changed:snap.changed,synced:new Date().toISOString(),signature:raw})
+  localStorage.setItem('pn.rev',snap.revision)
+  clash=null;waiting=false;failed=''
+  localStorage.removeItem('pn.review')
+  observed=signature(data())
+  if(observed===raw)localStorage.removeItem('pn.pending')
+  else localStorage.setItem('pn.pending','1')
+ }
+ async function recordApi(path,body){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000)
+  try{return await api(path,body?'PUT':'GET',body,false,{signal:controller.signal})}
+  finally{clearTimeout(timer)}
+ }
+ async function sync(force=false,choice=null,initial=null){
+  if(!token||!navigator.onLine){displaySync();return}
+  if(checking){again=true;return}
+  if(clash&&!force&&choice===null)return
+  const session=token,expected=clash,version=rev()
+  checking=true;failed='';waiting=false
+  displaySync()
+  try{
+   const snap=initial||await recordApi('records')
+   if(token!==session||rev()!==version)return
+   if(snap.revision&&(!valid(snap.data)||!hasData(snap.data)))throw Error('云端数据异常')
+   if(version>snap.revision)throw Error('云端版本回退')
+   for(const k of keys){
+    const value=JSON.parse(localStorage.getItem(k)||'null')
+    if(value!==null&&(typeof value!=='object'||Array.isArray(value)))throw new SyntaxError()
+   }
+   const remote=signature(snap.data),base=anchor()
+   let old=base?.revision===version?base.signature:null
+   if(!old&&version&&version<snap.revision&&hasData(data())){
+    try{old=signature((await recordApi('records/history/'+version)).data)}
+    catch(e){if(e.status!==404)throw e}
+   }
+   if(token!==session||rev()!==version)return
+   const d=data(),raw=signature(d)
+   if(raw===remote){ack(snap,raw);return}
+   const explicit=choice!==null&&expected?.revision===snap.revision&&expected.local===raw
+   if(choice!==null&&!explicit){clash={...snap,local:raw};return}
+   const review=localStorage.getItem('pn.review')
+   if((!hasData(d)||(!review&&old===raw)||explicit&&choice==='cloud')&&snap.revision){
+    if(activePractice()||document.hidden){waiting=true;return}
+    replaceLocal(snap.data);ack(snap,remote);return
+   }
+   if(!explicit&&snap.revision&&(review||remote!==old&&!(version===snap.revision&&!old&&localStorage.getItem('pn.pending')))){
+    clash={...snap,local:raw};return
+   }
+   if(!hasData(d))return
+   localStorage.setItem('pn.pending','1')
+   const result=await recordApi('records',{revision:snap.revision,data:d,replace:explicit&&choice==='local'})
+   if(session===token&&version===rev())ack(result,raw)
+  }catch(e){
+   if(token!==session)return
+   if(e.status===401){disconnect();onlineMsg='登录已失效，请重新扫码';account()}
+   else if(e.status===409){
+    try{const latest=await recordApi('records');if(token===session)clash={...latest,local:signature(data())}}
+    catch{failed='待同步 · 将自动重试'}
+   }else failed=e instanceof SyntaxError?'记录格式异常 · 已暂停':e.name==='QuotaExceededError'?'本机空间不足 · 请导出记录':e.status===400?'记录异常 · 请导出备份':e.message==='云端版本回退'?'云端版本回退 · 已暂停':'连接异常 · 待同步'
+  }finally{
+   checking=false;displaySync()
+   if(again){again=false;later(600)}
+  }
+ }
+ function resolveSync(local){
+  if(!clash||checking)return
+  if(!navigator.onLine)return note('请联网后再处理')
+  if(confirm(local?'用本机更新云端？云端旧版保留在历史记录中。':'恢复云端版本？本机原记录将留作还原。'))
+   sync(true,local?'local':'cloud')
+ }
+ async function historyList(){
+  const el=$('#pnHistory')
+  if(!el)return
+  try{
+   const rows=await recordApi('records/history')
+   el.innerHTML=rows.map(r=>btn(stamp(r.changed)+' · 第 '+r.revision+' 版','historyFile('+Number(r.revision)+')','pnLink')).join('')||'<p>暂无备份</p>'
+  }catch(e){note(e.message)}
+ }
+ async function historyFile(i){
+  try{
+   const snap=await recordApi('records/history/'+i)
+   download(new Blob([JSON.stringify({PianoNote:1,data:snap.data})],{type:'application/json'}),'PianoNote-v'+i+'.json')
   }catch(e){note(e.message)}
  }
  async function importBackup(input){
-  try{const d=JSON.parse(await input.files[0].text());if(d.PianoNote!==1)throw Error()
-   if(confirm('使用导入的记录替换当前记录？'))restore(d.data)
-  }catch{note('请选择 PianoNote 导出的记录备份')}
+  try{const d=JSON.parse(await input.files[0].text());if(d.PianoNote!==1||!valid(d.data))throw Error()
+   if(confirm('导入本机并保留替换前的副本？与云端不同的内容需要再次确认。'))restore(d.data)
+  }catch{note('请选择有效的 PianoNote 记录备份，并确认存储空间足够')}
  }
- let prevState=JSON.stringify(data())
- setInterval(()=>{if(!token)return;let now=JSON.stringify(data())
-  if(now!==prevState){prevState=now;dirty=true;localStorage.setItem('pn.pending','1');sync()}
- },9000)
- window.addEventListener('online',()=>{sync();if($('#pnList'))refresh()})
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&token&&prevState!==JSON.stringify(data())){dirty=true;localStorage.setItem('pn.pending','1');sync()}})
+ function later(delay=1400){
+  if(timerSync||!token)return
+  timerSync=setTimeout(()=>{timerSync=null;sync()},delay)
+ }
+ function changed(){
+  const raw=signature(data())
+  if(raw===observed)return
+  observed=raw
+  localStorage.setItem('pn.pending','1')
+  if(clash)clash.local=raw
+  displaySync();later()
+ }
+ window.addEventListener('pn-record',changed)
+ window.addEventListener('online',()=>{sync(true);if($('#pnList'))refresh()})
+ window.addEventListener('offline',displaySync)
+ document.addEventListener('visibilitychange',()=>{
+  changed()
+  if(!document.hidden||pending())sync(!document.hidden)
+ })
+ window.addEventListener('pageshow',e=>{if(e.persisted)sync(true)})
+ setInterval(()=>{if(token&&!document.hidden&&!clash)sync()},30000)
+
  function upload(){
   if(!token)return account()
   view(backBtn('open()','我的曲库')+'<form id="pnImport" class="pnCard"><h3>导入乐谱</h3><label class="pnDrop">'+icon('file')+'<b id="pnFilename">选择 PDF、图片或电子谱</b>'+tag('可多选照片 · 总计最多 30 MB')+'<input type="file" name="files" accept=".pdf,.jpg,.jpeg,.png,.webp,.mxl,.musicxml,.xml" multiple required></label><label>曲名<input name="title" required maxlength="90" placeholder="输入曲名"></label><label>分类<input name="category" maxlength="32" placeholder="可选，如自选曲"></label><label>识别页码<input name="pages" placeholder="默认全部，例 1-3,5"></label><p>一次最多 12 页。拍照请尽量拍正、留全谱号。照片按选择顺序合并。原件会保存到你的私人曲库。</p><div id="pnMsg"></div><button class="pnPrimary">上传并识谱</button></form>')
@@ -736,7 +862,7 @@ const Library=(()=>{
  function setMode(v){if(mode===v)return;stop();mode=v;refreshChoices();if(complete){reset();return}held.clear();paint(-1,true);waitClick()}
  function exit(){
   PracticeUI.close();stop();destroyPaper();leaveSession();root.hidden=true;root.innerHTML=''
-  document.body.classList.remove('studying');detail(focus.id);dirty=true;sync()
+  document.body.classList.remove('studying');detail(focus.id);sync()
  }
  function originalView(){
   if(complete)return
@@ -764,16 +890,13 @@ const Library=(()=>{
  const code=location.hash.match(/^#connect=([a-zA-Z0-9_-]{43})$/)?.[1]
  if(code){
   history.replaceState(null,'',location.pathname)
-  if(token)open()
+  if(token){sync();open()}
   else{account();login(startScan(),location.origin+'/#connect='+code)}
  }
- else if(token&&sessionStorage.getItem('pn.afterLogin')){
-  sessionStorage.removeItem('pn.afterLogin')
-  open()
- }
- else if(token&&localStorage.getItem('pn.pending'))sync()
- return {open,account,scan,stopScan,album,photo,refresh,detail,renderList,bar,shelf:()=>shelf(),backup,importBackup,upload,sync,pull,remove,source,rename,fav,exportData,
-  title:uid=>esc(read('pn.titles')[uid]||'我的曲目'),status:()=>esc(onlineMsg||(token?'已关联私人曲库':'个人同步与备份')),
+ else if(token)sync()
+ window.addEventListener('pn-screen',()=>{if(waiting||$('#pnSync'))sync()})
+ return {open,account,scan,stopScan,album,photo,refresh,detail,renderList,bar,shelf:()=>shelf(),backup,importBackup,upload,sync,resolveSync,historyList,historyFile,remove,source,rename,fav,exportData,
+  title:uid=>esc(read('pn.titles')[uid]||'我的曲目'),status:()=>esc(status()),
   logout(){if(confirm('断开后仍保留这台设备上的本地数据。')){disconnect();account()}},
   undoRestore(){if(confirm('还原上次替换前的记录？'))restore(read('pn.previous'))},
   choose,edit,adjust,addNote,delNote,commit,changeBar,undo,hear,cancel(){stop();detail(focus.id)},
