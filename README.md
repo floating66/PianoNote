@@ -1,10 +1,10 @@
 # PianoNote
 
-[打开练习页面](https://floating66.github.io/PianoNote/)
+本仓库用于代码管理和版本更新。线上应用统一部署在阿里云，GitHub Pages 已停用。请使用自己的服务器入口，私人地址和登录二维码不在仓库中。
 
 可安装到主屏幕的钢琴练习网页。支持节拍器、识谱、音程、乐理、教材示例、个人曲库及每日记录。部分教材仅提供目录预览。
 
-在 iPhone 上用 Safari 打开，轻点分享，再选「添加到主屏幕」。第一次使用请保持联网，直到离线资源就绪。旧版和新版网址分开存储，请先在原先使用的入口备份。
+在 iPhone 上用 Safari 打开服务器网址，轻点分享，再选「添加到主屏幕」。首次请从新图标进入并联网登录，核对曲库和练习记录后再移除旧图标。
 
 ## 曲库
 
@@ -24,6 +24,6 @@
 
 ## 开发
 
-网页使用原生 JavaScript、CSS、Web Audio、IndexedDB 和 Service Worker。发布静态资源时，须同时更新 sw.js 缓存版本。私有服务独立部署。公开网页不含私人服务器地址、凭据或个人曲谱。
+网页使用原生 JavaScript、CSS、Web Audio、IndexedDB 和 Service Worker。更新静态资源时，须同时更新 sw.js 缓存版本。确认 main 分支提交后，通过本地 SSH 发布指定版本。提交代码不会自动部署。私有服务独立部署。公开代码不含私人服务器地址、凭据或个人曲谱。
 
 扫码使用本地 [jsQR 1.4.0](https://github.com/cozmo/jsQR)，许可见 [Apache 2.0](jsQR-LICENSE.txt)。登录前仅接受已配置服务地址的二维码，更换服务器需同步更新 library.js 中的 serverHash（HTTPS 源地址、不带末尾斜杠的 SHA-256 摘要）。
