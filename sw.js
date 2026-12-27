@@ -1,7 +1,7 @@
 const prefix='pianonote-'+self.registration.scope+'-'
-const version=prefix+'afad5c900493'
+const version=prefix+'c534269a03dd'
 const base=self.registration.scope
-const files=['index.html', 'library.css', 'covers.css', 'practice.js', 'library.js', 'jsQR.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
+const files=['index.html', 'piano.js', 'library.css', 'covers.css', 'practice.js', 'library.js', 'jsQR.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(version)
  await Promise.all(files.map(async f=>{

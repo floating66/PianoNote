@@ -568,25 +568,30 @@ const Library=(()=>{
  let timers=[],hand=2,low=0,high=0,speed=80,mode='wait',loop=false,events=[],at=0,held=new Set(),fails=0,total=0,running=false,complete=false
  let paper=null,original=false,linked=false,showKeys=true,clickOn=false,waitTimer,clock=0,position=0,beatIndex=0,stepTimer
  const partAudio=pianoPart(),clicks=new Set()
+ let playRun=0,loadingPiano=false
  // The score uses 480 ticks per quarter. Only browser timers take milliseconds.
  const tickSeconds=(ticks,bpm)=>ticks/480*60/bpm
  let pageRequest=0
  const root=document.createElement('div');root.id='pnStage';root.className='pn';document.body.appendChild(root);root.hidden=true
  const songSpeed=()=> 'pn.tempo.'+focus.id
  function stop(){
+  playRun++;loadingPiano=false
   timers.forEach(clearTimeout);timers=[];running=false
   clearTimeout(stepTimer);clearInterval(waitTimer)
   partAudio.releaseThrough()
   for(const cancel of clicks)cancel()
  }
- function hear(){
-  stop();unlock()
-  const bpm=focus.data.tempo
-  for(const v of section().notes)if(!v.tie){
-   timers.push(setTimeout(()=>partAudio.play(v.n,tickSeconds(v.d,bpm)),tickSeconds(v.t,bpm)*1000))
+ async function hear(){
+  stop()
+  const runId=playRun,bpm=focus.data.tempo,notes=section().notes.filter(v=>!v.tie)
+  try{await Piano.prepare(notes.slice(0,10).map(v=>[v.n,v.h===1]))}
+  catch{if(runId===playRun)Piano.failed();return}
+  if(runId!==playRun)return
+  for(const v of notes){
+   timers.push(setTimeout(()=>partAudio.play(v.n,tickSeconds(v.d,bpm),Infinity,v.h===1),tickSeconds(v.t,bpm)*1000))
   }
  }
- function unlock(){try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch{}}
+ function unlock(){try{Piano.unlock()}catch{}}
  function clickBeat(first){
   if(!clickOn||!ctx||ctx.state!=='running')return
   const t=ctx.currentTime,o=ctx.createOscillator(),gain=ctx.createGain(),i=tone.selectedIndex
@@ -607,7 +612,7 @@ const Library=(()=>{
   PracticeUI.tempo($('#pnTempo'),{
    get:()=>speed,enabled:()=>clickOn,
    set:v=>{
-    if(running)updateClock()
+    if(running&&!loadingPiano)updateClock()
     speed=v;localStorage.setItem(songSpeed(),speed)
     $('#pnBPM').textContent=v
     waitClick()
@@ -635,8 +640,9 @@ const Library=(()=>{
      prev.duration[v.n]=Math.max(prev.duration[v.n],tick+v.d-prev.tick)
      continue
     }
-    if(!map.has(v.t))map.set(v.t,{bar:j,t:v.t,tick,duration:{}})
+    if(!map.has(v.t))map.set(v.t,{bar:j,t:v.t,tick,duration:{},soft:{}})
     const e=map.get(v.t)
+    e.soft[v.n]=hand===2&&v.h===1&&e.soft[v.n]!==false
     e.duration[v.n]=Math.max(v.d,e.duration[v.n]||0)
     last.set(id,e)
    }
@@ -758,7 +764,7 @@ const Library=(()=>{
  function paint(bad=-1,force=false){
   if(root.hidden)return
   const ev=events[at],a=focus.data.bars,k=$('#pnKeys'),panel=$('#pnMusic')
-  $('#pnStart').textContent=complete?'再练':mode==='wait'?'听音':running?'暂停':'开始'
+  $('#pnStart').textContent=complete?'再练':mode==='wait'?'听音':loadingPiano?'加载中':running?'暂停':'开始'
   $('#pnFill').style.width=100*(complete?1:at/events.length)+'%'
   $('#pnCount').textContent=(complete?'完成':(ev.bar+1)+' / '+a.length+' 小节')+(total?' · '+pct(total-fails,total):'')+(!original&&focus.data.pages.length?' · 练习谱':'')
   if(complete){
@@ -821,8 +827,9 @@ const Library=(()=>{
   if(!played&&position>=ev.tick){
    if(mode==='demo')for(const n of ev.ns){
     const end=ev.tick+ev.duration[n]
-    if(end>position)partAudio.play(n,tickSeconds(end-position,speed),end)
+    if(end>position)partAudio.play(n,tickSeconds(end-position,speed),end,ev.soft[n])
    }
+   if(mode==='demo')Piano.prepare(upcoming(at+1)).catch(()=>{})
    played=true
   }
   while(events.beats[beatIndex]?.tick<=position)clickBeat(events.beats[beatIndex++].first)
@@ -834,12 +841,23 @@ const Library=(()=>{
   }
   stepTimer=setTimeout(step,played?10:1)
  }
- function toggle(){
+ function upcoming(i){
+  return events.slice(i,i+3).flatMap(e=>e.ns.map(n=>[n,e.soft[n]]))
+ }
+ async function toggle(){
   if(complete){reset();if(mode==='wait')return}
   if(running){stop();paint();return}
   unlock()
   partAudio.releaseThrough()
   if(mode==='wait'){events[at].ns.forEach(n=>partAudio.play(n));return}
+  if(mode==='demo'){
+   const runId=++playRun
+   running=loadingPiano=true;paint()
+   try{await Piano.prepare(upcoming(at))}
+   catch{if(runId===playRun){stop();paint();Piano.failed()}return}
+   if(runId!==playRun)return
+   loadingPiano=false
+  }
   running=true;clock=performance.now();position=at?events[at].tick:0;played=false
   beatIndex=events.beats.findIndex(x=>x.tick>=position)
   if(beatIndex<0)beatIndex=events.beats.length
