@@ -177,31 +177,6 @@ body{background:#e8edf5}#shell{padding:0;width:min(100vw,418px);min-height:800px
 #tabs .playing{position:relative}
 #tabs .playing:after{content:'';position:absolute;top:0;left:calc(50% + 13px);width:6px;height:6px;border-radius:50%;background:#087afa}
 #tabs .playing svg{color:#087afa}
-#shell .dates{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;gap:6px}
-.dates button{display:grid;place-items:center;width:34px;height:34px;background:white;border-radius:50%}
-.dates button:disabled{color:#c9cdd5}
-.dates button svg{width:9px;height:17px}
-.dates label{position:relative;height:auto;font-size:16px;font-weight:600;gap:7px;color:#20232b}
-.dates input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0}
-.dates input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
-.dates label svg{width:17px;height:17px;stroke:#087afa;fill:none;stroke-width:1.8}
-.statsCard,.entries{display:block;background:white;border-radius:21px;padding:20px 16px}
-.statLine{display:flex;justify-content:space-around;text-align:center;align-items:center}
-.statLine>span{font-size:13px;flex:1;color:#777f90}
-.statLine>span+span{border-left:1px solid #eff0f4}
-.statLine b{display:block;font-size:26px;font-weight:600;color:#15191e;line-height:1.3;margin-bottom:5px;font-variant-numeric:tabular-nums}
-.statLine span:first-child b{color:#087afa}
-.statLine em{font-style:normal;font-size:13px;margin-left:2px;font-weight:500}
-.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin:22px 0 0}
-.bars button{display:flex;flex-direction:column;align-items:center;gap:8px;justify-content:flex-end;color:#727a8b;font-size:12px;padding:4px 0 0;min-width:0}
-.barArea{height:78px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;width:100%}
-.bars .column{width:47%;max-width:21px;background:#c1deff;border-radius:6px;min-height:3px}
-.bars .column.empty{background:#eceff4}
-.bars [aria-pressed=true] .column{background:#087afa}
-.bars [aria-pressed=true]{color:#087afa;font-weight:600}
-.dayDot{display:grid;place-items:center;width:28px;height:28px;font-size:13px;border-radius:50%}
-.bars [aria-pressed=true] .dayDot{background:#087afa;color:#fff}
-.bars button:disabled{opacity:.45;cursor:default}
 .entries{padding:0 16px}
 .entry{display:flex;align-items:center;gap:12px;padding:15px 0}
 .entry+.entry{border-top:1px solid #eff0f5}
@@ -211,11 +186,6 @@ body{background:#e8edf5}#shell{padding:0;width:min(100vw,418px);min-height:800px
 .entry .pct{margin-left:auto;font-weight:600;font-size:16px;color:#1778e9}
 .entry .typeIcon{display:grid;place-items:center;width:35px;height:44px;color:#087afa;border-radius:8px;background:#eff6ff}
 .entry .typeIcon svg{width:21px;height:21px}
-.recordOptions{display:flex;align-items:center;justify-content:space-between;margin:15px 1px}
-.recordOptions button{font-size:13px;padding:7px 0}
-.recordOptions span{font-size:12px;color:#737a87}
-.recordNote{font-size:12px;color:#777e8c;line-height:1.7;margin:13px 3px}
-.recordNote summary{cursor:pointer}
 .emptyRecords{display:block;color:#737b89;font-size:14px;text-align:center;padding:27px 0}
 .emptyRecords button{display:block;margin:12px auto 0;font-size:14px}
 .sampleFlag{display:flex;align-items:center;justify-content:space-between;background:#e6efff;border-radius:12px;color:#1860b4;font-size:13px;padding:10px 14px;margin-bottom:15px}
@@ -408,7 +378,7 @@ const practiceStats=(()=>{
   <span class="metricStrip"><span>独立正确率<b>${pct(total('solo'),n)}</b></span><span>平均用时<b>${seconds(total('elapsed'),n)}</b></span><span>提示使用率<b>${pct(total('help'),n)}</b></span></span>
   <span class="topicGrid colHead"><span>知识点</span><span>独立答对</span><span>正确率</span><span>均时</span></span>
   ${data.sort((a,b)=>a[1].solo/a[1].n-b[1].solo/b[1].n).map(([tag,r])=>`<span class="topicGrid"><span>${tag.replace(/[<>&]/g,'')}</span><span>${r.solo}/${r.n}</span><span>${pct(r.correct,r.n)}</span><span>${seconds(r.elapsed,r.n)}</span></span>`).join('')}
-  <details class="recordNote"><summary>统计说明</summary>独立正确率为未使用提示且一次答对的题数占比。正确率包含提示后答对的题。平均用时只计本页作答时间，切出页面即暂停，连续无操作的每段最多计 90 秒。只统计新版练习页已提交的题目。</details></span>`
+  </span>`
  }
  return {pause,start,add,html,reset(value){pause();rows=value||{}}}
 })()
@@ -981,7 +951,7 @@ function displayTime(){
 function togglePlay(){
  const now=Date.now()
  account(now)
- if(run){elapsedMs+=now-startMs;run=false;storeLogs()}
+ if(run){elapsedMs+=now-startMs;run=false;storeLogs();if(!example)journal.refresh()}
  else{if(limitMs()&&elapsedMs>=limitMs())elapsedMs=0;startMs=now;run=true}
  update();displayTime();clearInterval(timer);beat=0
  tabs.querySelector('button')?.classList.toggle('playing',run)
@@ -997,7 +967,7 @@ accent.onchange=()=>accentText.textContent=accent.checked?'首拍重音':'无重
 setInterval(()=>{if(run){if(limitMs()&&elapsed()>=limitMs())togglePlay();displayTime()}},250)
 setInterval(()=>{
  if(run||lastAction){account();storeLogs()}
- if(run&&!example&&document.querySelector('.statsCard')&&currentDay===dayKey())refreshDuration()
+ if(!example&&document.getElementById('sumTime')&&(run||currentDay!==dayKey())){currentDay=dayKey();journal.refresh()}
 },2000)
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){const now=Date.now();if(activity&&lastAction){const end=Math.min(now,lastAction+60000);addTime(activity,mark,end);mark=Math.max(mark,end)}
@@ -1016,53 +986,180 @@ function demo(){
  return d
 }
 function totals(day){
- return Object.entries(day||{}).reduce((s,[k,r])=>({ms:s.ms+r.ms,n:s.n+r.n,hit:s.hit+r.hit,pieces:s.pieces+Number(k.includes(':'))}),{ms:0,n:0,hit:0,pieces:0})
+ return Object.entries(day||{}).reduce((s,[k,r])=>({ms:s.ms+r.ms,n:s.n+r.n,hit:s.hit+r.hit,pieces:s.pieces+Number(!k.startsWith('manual-')&&k.includes(':'))}),{ms:0,n:0,hit:0,pieces:0})
 }
 function timeValue(ms){
  const secs=Math.floor(ms/1000)
- return secs>=60?Math.floor(secs/60)+'<em>分钟</em>':(ms&&secs===0?'&lt;1':secs)+'<em>秒</em>'
+ return ms===0?'0<em>分钟</em>':secs>=60?Math.floor(secs/60)+'<em>分钟</em>':(ms&&secs===0?'&lt;1':secs)+'<em>秒</em>'
 }
-function refreshDuration(){
- const active=totals(ledger[currentDay])
- document.querySelector('#sumTime').innerHTML=timeValue(active.ms)
- const free=document.querySelector('#freeTime')
- if(free&&ledger[currentDay]?.free)free.textContent=humanTime(ledger[currentDay].free.ms)
-}
-function recordRow(k,r){
- let title,art
- if(k.startsWith('lib:')){
-  title=Library.title(k.slice(4));art='<span class="typeIcon">'+uiIcon(0)+'</span>'
- }else if(k.includes(':')){
-  const bi=k.startsWith('11:')?0:1
-  title=books[bi]+' · 第 '+k.split(':')[1]+' 条'
-  art=jacket(bi)
- }else{
-  title=k==='free'?'自由练习':titles[+k[1]]
-  art='<span class="typeIcon">'+(k==='free'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+paths[3]+'"/></svg>':uiIcon(+k[1]))+'</span>'
+// Dates in the ledger are local calendar days. Always advance calendar units, even across DST.
+const journal=(()=>{
+ let period=0,db={},days=[],sums={},today='',range=[],recentLimit=5
+ const get=id=>document.getElementById(id)
+ const date=k=>new Date(k+'T12:00:00')
+ const short=k=>Number(k.slice(5,7))+'/'+Number(k.slice(8))
+ const nice=k=>k===today?'今天':k===moveDay(today,-1)?'昨天':(k.slice(0,4)===today.slice(0,4)?'':k.slice(0,4)+'年')+short(k).replace('/','月')+'日'
+ const valid=k=>/^\d{4}-\d\d-\d\d$/.test(k)&&dayKey(date(k))===k&&k<=today
+ const monday=k=>moveDay(k,-((date(k).getDay()+6)%7))
+ const month=(k,n)=>{const d=date(k);d.setDate(1);d.setMonth(d.getMonth()+n);return dayKey(d)}
+ const entries=k=>Object.entries(db[k]||{}).filter(([,v])=>!v.voided&&(v.ms||v.n))
+ const ms=k=>sums[k]?.ms||0
+ const pretty=val=>val>=3600000?+(val/3600000).toFixed(1)+'<em>小时</em>':timeValue(val)
+ const escapeName=s=>s.replace(/[<>&"']/g,c=>'&#'+c.charCodeAt(0)+';')
+ const duration=v=>humanTime(v).replace(/ 0 (秒|分)$/,'')
+ const tone=v=>v>=3600000?4:v>=1800000?3:v>=600000?2:v?1:0
+ const indexed=()=>{today=dayKey();db=example?demo():ledger;sums={}
+  days=Object.keys(db).filter(k=>valid(k)&&entries(k).length).sort().reverse()
+  for(const k of days)sums[k]=totals(Object.fromEntries(entries(k)))
  }
- return `<span class="entry">${art}<span><b>${title}</b><span class="sub"><span ${k==='free'?'id="freeTime"':''}>${humanTime(r.ms)}</span>${r.n?' · '+r.hit+' / '+r.n+' 正确':' · 节拍器'}</span></span><span class="pct">${pct(r.hit,r.n)}</span></span>`
-}
-function records(key=dayKey(),sample=false){
- leaveSession();currentDay=key||dayKey();example=sample
- const db=sample?demo():ledger,today=dayKey(),list=db[currentDay]||{},sum=totals(list)
+ function row(dateKey,k,r,detail=false){
+  const manual=k.startsWith('manual-'),free=k==='free'
+  let title,art=uiIcon(0)
+  if(manual){title=escapeName(k.split('-').slice(2).join('-'))||'手动练习';art=uiIcon(3)}
+  else if(k.startsWith('lib:'))title=Library.title(k.slice(4))
+  else if(/^\d+:\d+$/.test(k)){
+   const bi=k.startsWith('11:')?0:1
+   title=books[bi]+' · 第 '+k.split(':')[1]+' 条';art=jacket(bi)
+  }else{
+   const i=['q0','q1','q2'].indexOf(k)
+   title=free?'自由练习':titles[i]||'练习'
+   art=free?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="'+paths[3]+'"/></svg>':uiIcon(Math.max(0,i))
+  }
+  const caption=[detail?'':nice(dateKey),manual?'手动记录':free?'节拍器':r.n?(detail?r.hit+' / '+r.n+' 正确':'正确率 '+pct(r.hit,r.n)):''].filter(Boolean).join(' · ')
+  const undo=manual&&detail?`<button class="logUndo" data-key="${escapeName(k)}" onclick="journal.undo('${dateKey}',this.dataset.key)">撤销</button>`:''
+  const tag=detail?'span':'button'
+  return `<${tag} class="entry" ${detail?'':`onclick="journal.day('${dateKey}')"`}><span class="typeIcon">${art}</span><span class="logName"><b>${title}</b><span class="sub">${caption}</span></span><span class="logDuration">${duration(r.ms)}${detail&&r.n?'<b>'+pct(r.hit,r.n)+'</b>':undo}</span></${tag}>`
+ }
+ function heat(){
+  const total=days.reduce((n,k)=>n+ms(k),0),start=moveDay(monday(today),-105)
+  let grid=''
+  for(let j=0;j<16;j++){
+   const k=moveDay(start,j*7),last=moveDay(k,6)>today?today:moveDay(k,6)
+   grid+=`<span class="monthLabel">${(j===0&&k.slice(0,7)===moveDay(k,7).slice(0,7))||j>0&&k.slice(0,7)!==moveDay(k,-7).slice(0,7)?+k.slice(5,7)+'月':''}</span>`
+   for(let i=0;i<7;i++){
+    const d=moveDay(k,i)
+    grid+=d>last?'<span></span>':`<button data-tone="${tone(ms(d))}" ${d===today?'aria-current="date"':''} title="${d} · ${humanTime(ms(d))}" aria-label="${d} ${humanTime(ms(d))}" onclick="journal.day('${d}')"></button>`
+   }
+  }
+  return `<span class="logMetrics"><span>累计<b>${pretty(total)}</b></span><span>日均<b>${pretty(total/(days.length||1))}</b></span><span>练习天数<b>${days.length}<em>天</em></b></span></span>
+  <span class="logHead"><b>练习热力图</b><button onclick="journal.calendar()">查看全部 ${chevron}</button></span>
+  <span class="logMap"><span></span>${['一','','三','','五','','日'].map(x=>'<span>'+x+'</span>').join('')}${grid}</span>
+  <span class="logFoot"><span>近 16 周</span>少 ${[0,1,2,3,4].map(t=>`<i data-tone="${t}"></i>`).join('')} 多</span>`
+ }
+ function trend(p=period){
+  period=p
+  const labels=[['今日','昨日'],['本周','上周'],['本月','上月']][p]
+  const start=i=>p===0?moveDay(today,i):p===1?moveDay(monday(today),i*7):month(today,i)
+  const count=p===2?6:7
+  range=Array.from({length:count},(_,i)=>{
+   const index=i-count+1,from=start(index),to=index?moveDay(start(index+1),-1):today
+   const value=days.reduce((v,d)=>d>=from&&d<=to?v+ms(d):v,0)
+   return {from,to,value,label:p===2?+from.slice(5,7)+'月':p===0&&!index?'今天':short(from)}
+  })
+  const now=range.at(-1).value,prev=range.at(-2).value,delta=now-prev,high=Math.max(1,...range.map(x=>x.value))
+  get('logTrend').innerHTML=`<span class="logHead"><b>趋势</b><span class="logSeg" role="group" aria-label="趋势周期">${['日','周','月'].map((x,i)=>`<button aria-pressed="${i===period}" onclick="journal.trend(${i})">${x}</button>`).join('')}</span></span>
+  <span class="logCompare">${labels.map((label,i)=>`<span>${label}<b>${pretty(i?prev:now)}</b></span>`).join('')}</span>
+  <span class="logDelta">${delta?'比'+labels[1]+(delta>0?'多 ':'少 ')+duration(Math.abs(delta)):'与'+labels[1]+'持平'}</span>
+  <span class="logBars">${range.map(({from,to,value,label},i)=>`<button aria-label="${from} 至 ${to} · ${humanTime(value)}" onclick="journal.bucket(${i})"><span><i style="height:${value/high*100}%;min-height:${value?5:2}px"></i></span>${label}</button>`).join('')}</span>`
+ }
+ function recent(limit=recentLimit){
+  recentLimit=limit
+  const items=[]
+  for(const d of days){
+   for(const [k,r] of entries(d).reverse())items.push(row(d,k,r))
+   if(items.length>limit)break
+  }
+  get('logRecent').innerHTML=`<span class="logHead"><b>最近练习</b>${items.length>5?`<button onclick="journal.recent(${limit===5?'Infinity':'5'})">${limit===5?'查看全部':'收起'} ${chevron}</button>`:''}</span>
+    <span class="entries">${items.slice(0,limit).join('')||'<span class="emptyRecords">还没有练习记录<button onclick="go(1)">去选曲</button></span>'}</span>`
+ }
+ function refresh(){
+  if(!get('sumTime'))return
+  indexed()
+  get('sumTime').innerHTML=timeValue(ms(today))
+  get('logHeat').innerHTML=heat()
+  trend();recent()
+ }
+ function sheet(title,content){
+  const dlg=get('logSheet')
+  dlg.innerHTML=`<span class="logHead"><b id="logSheetTitle">${title}</b><button onclick="this.closest('dialog').close()">${title==='手动记录'?'取消':'完成'}</button></span>${content}`
+  if(!dlg.open)dlg.showModal()
+  dlg.scrollTop=0
+ }
+ function bucket(i){
+  const {from,to}=range[i]
+  if(from===to)return day(from)
+  const matches=days.filter(k=>k>=from&&k<=to)
+  sheet(short(from)+' – '+short(to),matches.map(k=>`<button class="logDate" onclick="journal.day('${k}')">${nice(k)}<span>${duration(ms(k))} ›</span></button>`).join('')||'<span class="emptyRecords">这段时间没有练习</span>')
+ }
+ function calendar(k=today){
+  const first=month(k,0),end=month(k,1),last=moveDay(end,-1)
+  let cells='一二三四五六日'.split('').map(x=>'<span>'+x+'</span>').join('')
+  for(let d=monday(first);d<=last;d=moveDay(d,1)){
+   cells+=d<first?'<span></span>':`<button aria-label="${d}" data-tone="${tone(ms(d))}" ${d>today?'disabled':''} onclick="journal.day('${d}')">${+d.slice(8)}</button>`
+  }
+  sheet('练习日历',`<span class="logNav"><button aria-label="上个月" onclick="journal.calendar('${month(first,-1)}')">‹</button>
+  <input type="month" aria-label="选择月份" max="${today.slice(0,7)}" value="${first.slice(0,7)}" onchange="if(this.value&&this.validity.valid)journal.calendar(this.value+'-01')">
+  <button aria-label="下个月" ${end>today?'disabled':''} onclick="journal.calendar('${end}')">›</button></span><span class="logCalendar">${cells}</span>`)
+ }
+ function day(k){
+  if(!valid(k))return
+  const s=sums[k]||totals()
+  sheet('练习明细',`<span class="logNav"><button aria-label="前一天" onclick="journal.day('${moveDay(k,-1)}')">‹</button>
+    <button class="logPick" onclick="journal.calendar('${k}')">${k} ▾</button>
+    <button aria-label="后一天" ${k===today?'disabled':''} onclick="journal.day('${moveDay(k,1)}')">›</button></span>
+    <span class="logMetrics"><span>练习时长<b>${pretty(s.ms)}</b></span><span>练习曲目<b>${s.pieces}<em>首</em></b></span><span>正确率<b>${pct(s.hit,s.n)}</b></span></span>
+    ${entries(k).reverse().map(([name,r])=>row(k,name,r,true)).join('')||'<span class="emptyRecords">这天没有练习</span>'}
+    ${example?'':practiceStats.html(k)}`)
+ }
+ function info(){
+  sheet('统计说明',`<h3>时长和正确率怎么算？</h3>
+  <p>答题和跟练首次作答后才计时，超过 60 秒没有操作就暂停。节拍器单独运行计为自由练习，重叠时间只算一次。手动记录会额外计入时长。</p>
+  <p>日均按有练习的天数计算。热力图的四档蓝色分别表示不足 10 分钟、10 至 29 分钟、30 至 59 分钟和至少 1 小时。</p>
+  <p>每日练习按整题首次提交评分，跟练按每次按键评分，包含重试。手动记录和自由练习不计正确率。曲目按当天练过的不同曲号计数。</p>
+  <p>独立正确率只计未使用提示且一次答对的题。平均用时只计在答题页面的时间，每段最多 90 秒。</p>
+  <button class="logDate" onclick="records(dayKey(),!example)">${example?'退出示例':'查看示例'} ›</button>`)
+ }
+ function manual(){
+  if(example)return
+  sheet('手动记录',`<form id="logForm"><label>练习日期<input type="date" name="date" value="${today}" max="${today}" required></label>
+   <label>时长（分钟）<input type="number" name="minutes" inputmode="numeric" min="1" max="1440" required placeholder="输入分钟数"></label>
+   <label>练习内容<input name="piece" maxlength="60" placeholder="可选，曲名或练习项目"></label>
+   <span role="alert"></span><button type="submit">保存记录</button></form>`)
+  get('logForm').onsubmit=e=>{
+   e.preventDefault()
+   const form=e.target,{date,minutes,piece}=form.elements,k=date.value,n=+minutes.value
+   if(!valid(k)||!Number.isInteger(n)||n<1||n>1440)return
+   const key='manual-'+crypto.randomUUID().replaceAll('-','')+'-'+piece.value.trim()
+   item(key,k).ms=n*60000;storeLogs()
+   if(!saved){delete ledger[k][key];form.querySelector('[role=alert]').textContent='未保存，请检查本机空间';return}
+   refresh();day(k)
+  }
+ }
+ function undo(k,key){
+  if(example||!key.startsWith('manual-')||!ledger[k]?.[key]||!confirm('撤销这条手动记录？'))return
+  // Cloud counters are monotone. Mark a correction without removing the original entry.
+  ledger[k][key].voided=1;storeLogs()
+  if(!saved){delete ledger[k][key].voided;alert('撤销未保存，请检查本机空间');return}
+  refresh();day(k)
+ }
+ function open(k,sample){
+  leaveSession();currentDay=k;example=sample;period=0;recentLimit=5
+  show(3,`<div class="logBook">
+   ${sample?'<span class="sampleFlag">示例数据 · 不计入个人记录<button onclick="records()">退出示例</button></span>':''}
+   <span class="logTop"><span>今日练习时间<b id="sumTime"></b></span>
+   ${sample?'':`<button class="logAdd" onclick="journal.manual()"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M3 10h18M8 3v4m8-4v4m-7 8h6m-3-3v6"/></svg>手动记录</button>`}
+   <button class="ruleInfo" aria-label="统计说明" aria-haspopup="dialog" onclick="journal.info()"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.3"/><path d="M12 10.7v5.7" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.1" stroke="none" fill="currentColor"/></svg></button></span>
+   <span class="logCard" id="logHeat"></span><span class="logCard" id="logTrend"></span><span id="logRecent"></span>
+   ${sample?'':'<button id="pnSync" class="pnLink" onclick="Library.account()">'+Library.status()+'</button>'}
+   <span id="offlineBadge"></span><dialog class="pnSheetMenu" id="logSheet" aria-labelledby="logSheetTitle"></dialog>
+  </div>`)
+  refresh();updateBadge()
+  if(k!==today)day(k)
+ }
+ return {open,refresh,day,calendar,trend,bucket,manual,info,recent,undo}
+})()
+function records(key=dayKey(),sample=false){journal.open(key,sample)}
 
- let end=moveDay(currentDay,3);if(end>today)end=today
- const days=Array.from({length:7},(_,j)=>moveDay(end,j-6)),max=Math.max(1,...days.map(d=>totals(db[d]).ms))
- const dateLabel=currentDay.slice(0,4)+' 年 '+Number(currentDay.slice(5,7))+' 月 '+Number(currentDay.slice(8))+' 日'
- show(3,`${sample?'<span class="sampleFlag">示例数据 · 不计入个人记录<button onclick="records()">退出示例</button></span>':''}
- <span class="dates"><button aria-label="前七天" onclick="records(moveDay(currentDay,-7),example)">${arrowIcon}</button>
- <label>${dateLabel}<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 2v6m8-6v6"/></svg><input type="date" aria-label="查看日期" value="${currentDay}" max="${today}" onchange="if(this.value&&this.validity.valid)records(this.value,example)"></label>
- <button aria-label="后七天" ${currentDay===today?'disabled':''} onclick="records(moveDay(currentDay,7)>dayKey()?dayKey():moveDay(currentDay,7),example)">${chevron}</button></span>
- <span class="statsCard">
- <span class="statLine"><span><b id="sumTime">${timeValue(sum.ms)}</b>练习时长</span><span><b>${sum.pieces}<em>首</em></b>练习曲目</span><span><b>${pct(sum.hit,sum.n)}</b>正确率</span></span>
- <span class="bars">${days.map(d=>{const ms=totals(db[d]).ms;return `<button aria-label="${d} ${humanTime(ms)}" title="${humanTime(ms)}" aria-pressed="${d===currentDay}" onclick="records('${d}',example)"><span class="barArea"><span class="column ${ms?'':'empty'}" style="height:${ms/max*100}%"></span></span>${'日一二三四五六'[new Date(d+'T12:00:00').getDay()]}<span class="dayDot">${d===today?'今':Number(d.slice(8))}</span></button>`}).join('')}</span></span>
- <h2 class="statsTitle">练习明细<span>${sum.n?sum.hit+' / '+sum.n+' 正确':''}</span></h2>
- <span class="entries">${Object.entries(list).sort((a,b)=>b[1].ms-a[1].ms).map(([k,r])=>recordRow(k,r)).join('')||`<span class="emptyRecords">这一天还没有练习记录${sample?'':'<button onclick="go(1)">去选曲</button>'}</span>`}</span>
- ${sample?'':practiceStats.html(currentDay)}
- <span class="recordOptions"><span>${sample?'仅供预览':saved?'本机副本已保存':'无法保存，仅本次有效'}</span>${currentDay!==today?'<button onclick="records(dayKey(),example)">回到今天</button>':''}${sample?'':'<button onclick="records(dayKey(),true)">查看示例</button>'}</span>
- <button id="pnSync" class="pnLink" onclick="Library.account()">${Library.status()}</button><details class="recordNote"><summary>时长和正确率怎么算？</summary>跟练和答题从进入练习到离开，首次作答后才计入，超过 60 秒无操作暂停。节拍器单独运行计为自由练习，重叠时间只计一次。每日训练按整题首次提交评分，每个空都正确才算答对。曲谱按每次按键计算，包含重试。曲目按当天练过的不同曲号计数。</details><span id="offlineBadge"></span>`)
- updateBadge()
-}
 
 </script>
 <style>
@@ -1749,7 +1846,7 @@ if('serviceWorker' in navigator && window.isSecureContext){
   let untouched=true
   for(const event of ['pointerdown','keydown','touchstart'])document.addEventListener(event,()=>{untouched=false},{once:true,passive:true})
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
-   const stale=typeof Library==='undefined'||!Library.mergeRecords
+   const stale=typeof Library==='undefined'||!Library.journalUI
    if(stale&&untouched&&!run&&!document.hidden)location.reload()
   },{once:true})
  }
@@ -1910,5 +2007,91 @@ if('serviceWorker' in navigator && window.isSecureContext){
  #shell .dailyPage .practiceSegments{align-self:center}
 }
 
+
+
+/* Practice journal */
+#shell #page:has(.logBook){padding-inline:clamp(13px,4.5vw,20px);padding-top:clamp(16px,3dvh,26px)}
+#shell .logBook{padding:0;background:none;color:#1c1c21;font-variant-numeric:tabular-nums}
+.logTop,.logTop .logAdd,.logHead,.logHead>button,.logMetrics,.logCompare,.logFoot,.logNav,.logDate{display:flex;align-items:center}
+.logTop{gap:8px;font-size:14px;color:#62626b}
+.logTop>span{flex:1}
+.logTop b{display:block;color:#17171c;font-size:36px;line-height:1.2;margin-top:4px;letter-spacing:-1px}
+.logBook em{font-size:12px;font-style:normal;font-weight:550;margin-left:4px;letter-spacing:0}
+.logTop em{font-size:15px;color:#61616c;margin-left:7px}
+.logTop .logAdd{font-size:14px;font-weight:600;gap:5px;height:44px;border-radius:22px;padding:0 13px;background:white}
+#shell .logTop .ruleInfo{border-radius:50%}
+.logCard,.logBook .entries{display:block;background:#fff;border-radius:23px;padding:17px;box-shadow:0 3px 15px #16244604}
+.logCard{margin:16px 0}
+.logMetrics,.logCompare{color:#6b6b75;font-size:13px}
+.logMetrics{text-align:center;margin:1px -6px 12px}
+.logMetrics>span,.logCompare>span{flex:1}
+.logMetrics>span+span{border-left:1px solid #ebebf0}
+.logMetrics b,.logCompare b{display:block;font-size:23px;line-height:1.18;letter-spacing:-.45px;margin-top:6px;color:#1c1c21}
+.logHead,.logNav,.logDate{justify-content:space-between}
+.logHead{min-height:38px;font-size:17px}
+.logHead>button{font-size:13px;gap:7px;color:#62626b;padding:0;min-height:38px}
+.logHead .chev{height:12px;width:7px;transform:rotate(180deg)}
+.logMap{display:grid;grid-template-rows:17px repeat(7,1fr);grid-template-columns:16px repeat(16,minmax(0,1fr));grid-auto-flow:column;margin:2px -2px 8px;align-items:center;text-align:center;color:#83838d;font-size:10px}
+.monthLabel{white-space:nowrap;width:max-content;text-align:left}
+.logMap button{aspect-ratio:1;padding:2px;width:100%;background-clip:content-box!important;border-radius:6px}
+.logMap button[aria-current]{outline:1.5px solid #087afa;outline-offset:-1px}
+.logBook [data-tone="0"]{background:#eff0f5}
+.logBook [data-tone="1"]{background:#d6eaff}
+.logBook [data-tone="2"]{background:#91c6ff}
+.logBook [data-tone="3"]{background:#419bfc;color:white}
+.logBook [data-tone="4"]{background:#0667db;color:white}
+.logFoot{justify-content:flex-end;color:#777782;font-size:11px;gap:4px;margin-top:9px}
+.logFoot span{margin-right:auto}
+.logFoot i{width:10px;height:10px;border-radius:3px}
+.logSeg{background:#efeff4;border-radius:12px;padding:3px;display:flex}
+.logSeg button{color:#44444b;font-size:14px;border-radius:10px;width:48px;height:31px}
+.logSeg button[aria-pressed=true]{background:white;font-weight:600;color:#1e1e23;box-shadow:0 1px 4px #1212271c}
+.logCompare{margin-top:12px}
+.logCompare b{font-size:25px;margin:3px 0}
+.logCompare>span+span b{color:#6d6d77}
+.logDelta{color:#0675ed;display:block;font-size:12px;margin:3px 0 12px}
+.logBars{display:flex;background:repeating-linear-gradient(to bottom,#ededf3 0px,#ededf3 1px,transparent 1px,transparent 34px) top left/100% 69px no-repeat}
+.logBars button{flex:1;min-width:0;padding:0;color:#74747d;font-size:11px}
+.logBars span{height:69px;display:flex;align-items:flex-end;justify-content:center;margin-bottom:7px}
+.logBars i{width:46%;background:linear-gradient(#a2ceff,#85bcff);border-radius:5px 5px 2px 2px}
+.logBars button:last-child{color:#087afa;font-weight:600}
+.logBars button:last-child i{background:linear-gradient(#45a3ff,#0076fa)}
+#logRecent{display:block;margin-top:4px}
+#logRecent .logHead{margin:0 3px 6px}
+#logRecent .entries{padding:0 15px}
+.logBook .entry{width:100%;color:inherit;text-align:left;gap:10px}
+.logBook .typeIcon{width:36px;flex:none;overflow:hidden}
+.logBook .logName{flex:1;min-width:0;overflow-wrap:anywhere}
+.logBook .sub{color:#72727d;display:block}
+.logBook .logDuration{white-space:nowrap;font-size:13px;font-weight:550;text-align:right}
+.logBook .logDuration b,.logUndo{display:block;color:#0076ed;font-size:13px;margin:4px 0 0 auto}
+.logUndo{padding:5px 0 5px 10px}
+#shell .logBook #pnSync{font-size:13px;margin-top:14px}
+#shell .logBook #offlineBadge{margin-top:0}
+#shell dialog.pnSheetMenu{color:#1c1c21;background:white;width:min(94vw,396px);margin:auto;border:none;border-radius:24px;box-shadow:0 15px 65px #03072020;padding:15px 19px 19px;max-height:85dvh;overflow:auto;overscroll-behavior:contain}
+.pnSheetMenu::backdrop{background:#10121d4a}
+#logSheet .logHead{margin-bottom:12px}
+#logSheet .logHead button{color:#0578f5;font-size:15px;font-weight:600}
+#logSheet h3{font-size:15px}
+#logSheet p{font-size:14px;line-height:1.65;color:#60616a}
+.logNav{margin-bottom:18px}
+.logNav button{min-width:40px;height:40px;background:#f2f3f8;border-radius:12px;font-size:22px}
+.logNav .logPick{font-size:15px;background:transparent}
+.logNav button:disabled{opacity:.35}
+.logBook input{appearance:auto;font:inherit;border:0;color:inherit;min-width:0;border-radius:10px;background:#f2f3f8;padding:7px 9px;height:40px;width:56%;font-size:16px}
+.logBook input:before{display:none}
+.logCalendar{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px}
+.logCalendar span{padding-bottom:6px;color:#666671}
+.logCalendar button{padding:0;border-radius:10px;aspect-ratio:1;color:#1c1c21}
+.logCalendar button:disabled{color:#b3b3bc;background:none}
+.logDate{font-size:15px;min-height:46px;border-top:1px solid #ededf2;width:100%;padding:0}
+#logForm label{margin:10px 0;font-size:15px;border:none;height:auto}
+#logForm button{width:100%;background:#0578f5;color:white;min-height:47px;border-radius:14px;margin-top:10px}
+#logForm [role=alert]{font-size:13px;color:#b54323}
+@media(max-width:360px){
+ .logMetrics b{font-size:19px}.logCard{padding:14px}.logMap button{padding:1.5px;border-radius:5px}
+ .logTop b{font-size:30px}.logTop .logAdd{padding:0 10px;font-size:13px}
+ .logBook .logDuration{font-size:12px}.logBook .entry{gap:7px}.logBook .monthLabel{font-size:9px}
+}
 
 </style><script src="./practice.js"></script><script src="./library.js"></script></body></html>

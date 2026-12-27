@@ -8,7 +8,7 @@ const Library=(()=>{
  const tag=(s='')=>'<span class="pnSub">'+esc(s)+'</span>'
  const btn=(label,act,cls='',attrs='')=>'<button type="button" class="'+cls+'" '+attrs+' onclick="Library.'+act+'">'+label+'</button>'
  const backBtn=(act,label='返回')=>btn('‹ '+label,act,'pnBack')
- const icons={add:'M12 5v14M5 12h14',cloud:'M7 18H6a5 5 0 010-10 7 7 0 0113 1 4.5 4.5 0 010 9h-2M12 20V10m-4 4 4-4 4 4',file:'M6 2h8l5 5v15H5V2h1m8 0v6h5m-7 9v-6l4-1m-4 7a2 1.6 0 1 1-4 0 2 1.6 0 1 1 4 0',star:'M12 3l3 6 6 .8-4.6 4.6 1.2 6.3-5.6-3-5.6 3 1.2-6.3L3 9.8 9 9z'}
+ const icons={note:'M10 17V4c2 4 8 4 7 10-1-3-3-3-5-4v7c0 5-8 6-8 2 0-2 3-4 6-3',play:'M5 3L21 12L5 21Z',more:'M5 12h.1M12 12h.1M19 12h.1',add:'M12 5v14M5 12h14',cloud:'M7 18H6a5 5 0 010-10 7 7 0 0113 1 4.5 4.5 0 010 9h-2M12 20V10m-4 4 4-4 4 4',file:'M6 2h8l5 5v15H5V2h1m8 0v6h5m-7 9v-6l4-1m-4 7a2 1.6 0 1 1-4 0 2 1.6 0 1 1 4 0',star:'M12 3l3 6 6 .8-4.6 4.6 1.2 6.3-5.6-3-5.6 3 1.2-6.3L3 9.8 9 9z'}
  const icon=i=>'<svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">'+('<path d="'+icons[i]+'"/>')+'</svg>'
  let token=localStorage.getItem('pn.key')||'',list=[],filter=1,focus=null,poll,dbp,onlineMsg=''
  const progress=()=>read('pn.progress')
@@ -47,14 +47,14 @@ const Library=(()=>{
  }
  function view(html){clearTimeout(poll);show(1,'<div class="pn">'+html+'</div>');shell.classList.add('library')}
  function note(msg){const n=$('#pnMsg');if(n)n.textContent=msg}
- function cover(s){return '<span class="pnCover">'+icon('file')+'<small>'+esc(s.src.slice(1).toUpperCase())+'</small></span>'}
+ function cover(s){return '<span class="pnCover">'+icon('note')+'</span>'}
  function renderList(){
   if(!$('#pnList'))return
   const keyword=$('#pnSearch').value.trim().toLowerCase()
   const rows=list.filter(s=>(filter!==2||s.favorite)&&(s.title+' '+s.category).toLowerCase().includes(keyword))
   $('#pnList').innerHTML=rows.map(s=>{
    const p=progress()[s.id],state=s.status==='ready'?(s.dirty?'待同步 · ':'')+(s.count||0)+' 小节'+(p?.done?' · 已练完':p?' · 练至 '+(p.bar+1):''):s.info
-   return '<div class="pnRow"><button class="pnPiece" onclick="Library.detail(\''+s.id+'\')">'+cover(s)+'<span><b>'+esc(s.title)+'</b>'+tag((s.category?s.category+' · ':'')+state)+'</span></button>'+(s.status==='ready'?btn(icon('star'),"fav('"+s.id+"')",s.favorite?'pnStar filled':'pnStar','aria-label="切换收藏"'):'')+'</div>'
+   return '<div class="pnRow"><button class="pnPiece" onclick="Library.detail(\''+s.id+'\')">'+cover(s)+'<span><b>'+esc(s.title)+'</b>'+tag((s.category?s.category+' · ':'')+s.src.slice(1).toUpperCase()+' · '+state)+'</span></button>'+(s.status==='ready'?btn(icon('star'),"fav('"+s.id+"')",s.favorite?'pnStar filled':'pnStar','aria-label="切换收藏"'):'')+'</div>'
   }).join('')||'<div class="pnEmpty">'+icon(filter===2?'star':'file')+'<b>'+(keyword?'没有找到相关曲目':filter===2?'暂无收藏':'把自己的谱子放在这里')+'</b>'+tag(filter===2?'点乐谱右侧的星标即可收藏':'支持 PDF、照片、截图和 MusicXML')+(filter!==2&&!keyword?btn('导入乐谱','upload()','pnPrimary'):'')+'</div>'
  }
  function meta(s){const {data,...m}=s;return {...m,count:data?.bars.length,checked:data?.checked,favorite:data?.favorite}}
@@ -373,7 +373,7 @@ const Library=(()=>{
   }
  }
  function summary(d){
-  const days=Object.values(d[logsKey]||{}),rows=days.flatMap(v=>Object.values(v))
+  const days=Object.values(d[logsKey]||{}).map(v=>Object.values(v).filter(r=>!r.voided)).filter(v=>v.length),rows=days.flat()
   return days.length+' 天 · '+Math.floor(rows.reduce((n,r)=>n+(Number(r.ms)||0),0)/1000)+' 秒 · '+rows.reduce((n,r)=>n+(Number(r.n)||0),0)+' 次作答'
  }
  function activePractice(){return run||!!activity||page.classList.contains('dailyPage')||document.body.classList.contains('studying')}
@@ -391,7 +391,7 @@ const Library=(()=>{
   practiceStats.reset(d['piano.insights.1'])
   drill.reset()
   observed=signature(d)
-  if($('#pnSync')&&!example)records(currentDay)
+  if($('#pnSync')&&!example){if(typeof journal!=='undefined')journal.refresh();else records(currentDay)}
  }
  function restore(d){
   if(checking||activePractice())return note('请在练习结束和同步完成后重试')
@@ -546,7 +546,7 @@ const Library=(()=>{
 
  function upload(){
   if(!token)return account()
-  view(backBtn('open()','我的曲库')+'<form id="pnImport" class="pnCard"><h3>导入乐谱</h3><label class="pnDrop">'+icon('file')+'<b id="pnFilename">选择 PDF、图片或电子谱</b>'+tag('最多 12 页 · 30 MB')+'<input type="file" name="files" accept=".pdf,.jpg,.jpeg,.png,.webp,.mxl,.musicxml,.xml" multiple required></label><label>曲名<input name="title" required maxlength="90" placeholder="输入曲名"></label><label>分类<input name="category" maxlength="32" placeholder="可选，如自选曲"></label><label>识别页码<input name="pages" placeholder="默认全部，例 1-3,5"></label><p>照片按选择顺序合并</p><div id="pnMsg"></div><button class="pnPrimary">上传并识谱</button></form>')
+  view(backBtn('open()','我的曲库')+'<form id="pnImport" class="pnCard"><h3>导入乐谱</h3><label class="pnDrop">'+icon('file')+'<b id="pnFilename">选择 PDF、图片或电子谱</b>'+tag('最多 12 页 · 30 MB')+'<input type="file" name="files" accept=".pdf,.jpg,.jpeg,.png,.webp,.mxl,.musicxml,.xml" multiple required></label><div class="songGroup"><label>曲名<input name="title" required maxlength="90" placeholder="输入曲名"></label><label>分类<input name="category" maxlength="32" placeholder="可选，如自选曲"></label><label>识别页码<input name="pages" placeholder="默认全部，例 1-3,5"></label></div><p>照片按选择顺序合并</p><div id="pnMsg"></div><button class="pnPrimary">上传并识谱</button></form>')
   const f=$('#pnImport'),file=f.elements.files
   file.onchange=()=>{if(!file.files.length)return
    const name=file.files[0].name
@@ -567,21 +567,43 @@ const Library=(()=>{
   }
  }
  async function fav(id){const s=await cache(id);if(!s)return;s.data.favorite=!s.data.favorite;await persist(s);renderList()}
+ function songHeading(s){
+  const [name,...credit]=s.title.split(/\s+·\s+/)
+  const type=s.src?.replace(/^\./,'').toUpperCase()
+  const subtitle=[credit.join(' · ')||s.category,s.data?s.data.bars.length+' 小节':s.status==='ready'?'联网加载乐谱':s.info,type].filter(Boolean).join(' · ')
+  return `<div class="pnSong"><span class="songArt">${icon('note')}</span><span><b>${esc(name||s.title)}</b>${tag(subtitle)}</span></div>`
+ }
  async function detail(id){
   const s=focus=await cache(id)||list.find(x=>x.id===id)
   if(!s)return open()
   const d=s.data,p=progress()[s.id],a=d?.bars||[],issues=a.map((x,i)=>x.len>x.beats*1920/x.unit?i+1:0).filter(Boolean)
-  view(backBtn('open('+filter+')','曲库')+'<div class="pnCard"><div class="pnHeading">'+cover(s)+'<span><b>'+esc(s.title)+'</b>'+tag(d?a.length+' 小节':s.status==='ready'?'联网加载乐谱':s.info)+'</span></div>'+
-   (!d?'':
-   (d.missed.length?'<p class="pnWarn">第 '+d.missed.join('、')+' 页未识别，跟练时跳过</p>':'')+
-   (issues.length?'<p class="pnWarn">'+issues.length+' 个小节超拍 · '+btn('查看第 '+issues[0]+' 小节','edit('+(issues[0]-1)+')')+'</p>':'')+
-   (p?.errors&&Object.keys(p.errors).length?'<p>易错小节 · '+Object.entries(p.errors).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([i,n])=>btn('第 '+(Number(i)+1)+' 小节 ('+Number(n)+')','drillBar('+Number(i)+')')).join('　')+'</p>':'')+
-   (s.dirty?'<p class="pnWarn">修改待同步</p>':'')+
-   btn(p&&!p.done?'继续练习 · 第 '+(p.bar+1)+' 小节':'开始跟练','play()','pnPrimary')+
-   btn('原谱与校对','edit(0)','pnLink')+btn('曲名与分类','rename()','pnLink'))+'</div>'+
-   (d?'<div class="pnCard"><h3>跟练设置</h3><div class="pnPair"><label>起始小节<input id="fromBar" type="number" min="1" max="'+a.length+'" value="1"></label><label>结束小节<input id="toBar" type="number" min="1" max="'+a.length+'" value="'+a.length+'"></label></div><label class="pnCheck"><input id="pnRepeat" type="checkbox"> 循环选段</label><div class="pnPair">'+btn('练习选段','play(true)','pnLink')+btn('试听选段','play(true,true)','pnLink')+'</div></div>':'')+
-   '<div id="pnMsg"></div>'+(d?btn('导出乐谱数据','exportData()','pnLink')+Array.from({length:d.sources},(_,i)=>btn('下载原件'+(d.sources>1?' '+(i+1):''),'source('+i+')','pnLink')).join(''):'')+
-   (s.status!=='working'?btn('删除乐谱','remove()','pnLink pnRed'):''))
+  const trouble=Object.entries(p?.errors||{}).filter(([i,n])=>a[i]&&n>0).sort((a,b)=>b[1]-a[1]).slice(0,4)
+  const row=(label,act)=>btn(label+chevron,act,'songRow')
+  const menu=(d?btn('导出乐谱数据','exportData()','pnLink')+Array.from({length:d.sources},(_,i)=>btn('下载原件'+(d.sources>1?' '+(i+1):''),'source('+i+')','pnLink')).join(''):'')+
+    (s.status!=='working'?btn('删除乐谱','remove()','pnLink pnRed'):'')
+  const rangeField=(label,id,value)=>`<label>${label}<input id="${id}" type="number" inputmode="numeric" min="1" max="${a.length}" value="${value}"></label>`
+  view(`<div class="songView">
+   <div class="songTop">${backBtn('open('+filter+')','曲库')}
+    ${menu?`<button class="songMore" aria-label="更多乐谱操作" aria-haspopup="dialog" onclick="document.getElementById('songMenu').showModal()">${icon('more')}</button>
+    <dialog class="pnSheetMenu" id="songMenu" aria-label="乐谱操作">${menu}<button class="pnLink" onclick="this.closest('dialog').close()">取消</button></dialog>`:''}
+   </div>
+   ${songHeading(s)}
+   ${s.dirty?'<p class="pnWarn">修改待同步</p>':''}
+   ${a.length?btn(icon('play')+(p&&!p.done&&a[p.bar]?'继续练习 · 第 '+(+p.bar+1)+' 小节':'开始跟练'),'play()','pnPrimary songPlay'):''}
+   ${trouble.length?`<h3>易错小节</h3><div class="songGroup">${trouble.map(([i,n])=>row('第 '+(+i+1)+' 小节<span>错 '+Number(n)+' 次</span>','drillBar('+Number(i)+')')).join('')}</div>`:''}
+   ${a.length?`<h3>选段跟练</h3><div class="songGroup">
+    ${rangeField('起始小节','fromBar',1)}${rangeField('结束小节','toBar',a.length)}
+    <label>循环选段<input id="pnRepeat" type="checkbox" role="switch"></label>
+    <div class="songActions">${btn('试听','play(true,true)')}${btn('练习选段','play(true)')}</div>
+   </div>`:''}
+   <div id="pnMsg" role="status"></div>
+   ${d?`<h3>乐谱</h3><div class="songGroup">${a.length?row('原谱与校对','edit(0)'):''}${row('曲名与分类','rename()')}</div>
+   ${d.missed?.length?'<p class="pnWarn">第 '+esc(d.missed.join('、'))+' 页未识别，跟练时跳过</p>':''}
+   ${issues.length?'<p class="pnWarn">'+issues.length+' 个小节超拍 · '+btn('查看第 '+issues[0]+' 小节','edit('+(issues[0]-1)+')')+'</p>':''}`:''}
+  </div>`)
+  $('.songGroup #fromBar')?.closest('.songGroup').addEventListener('input',()=>note(''))
+  const dialog=$('#songMenu')
+  dialog?.addEventListener('click',e=>{if(e.target===dialog||e.target.closest('button'))dialog.close()})
  }
  async function remove(){let s=focus;if(!confirm('从个人曲库删除《'+s.title+'》和原文件？'))return
   try{await api('pieces/'+s.id+'?revision='+s.revision,'DELETE');await cache(s.id,null)
@@ -1073,7 +1095,7 @@ const Library=(()=>{
  else if(token)sync()
  window.addEventListener('pn-screen',()=>{if(waiting||$('#pnSync'))sync()})
  return {open,account,scan,stopScan,album,photo,refresh,detail,renderList,bar,shelf:()=>shelf(),backup,importBackup,upload,sync,resolveSync,historyList,historyFile,remove,source,rename,fav,exportData,
-  mergeRecords:true,title:uid=>esc(read('pn.titles')[uid]||'我的曲目'),status:()=>esc(status()),
+  journalUI:true,mergeRecords:true,title:uid=>esc(read('pn.titles')[uid]||'我的曲目'),status:()=>esc(status()),
   logout(){if(confirm('断开后仍保留这台设备上的本地数据。')){disconnect();account()}},
   undoRestore(){if(confirm('还原上次替换前的记录？'))restore(read('pn.previous'))},
   choose,edit,adjust,addNote,delNote,commit,changeBar,undo,hear,cancel(){stop();detail(focus.id)},
