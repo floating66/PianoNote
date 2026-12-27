@@ -351,7 +351,7 @@ function lesson(){
  <div class="card center">${staff(ns.slice(pos<6?0:6,pos<6?6:12),pos%6)}<span class="noteInfo">第 ${pos+1} / 12 音</span><progress value="${pos}" max="12"></progress></div>
  <p id="msg"></p>${keys(expected)}
  <span class="lessonFoot">屏幕键盘<button onclick="pos=0;lesson()">重新练习</button></span>
- <p class="scoreNote">最高音摘练 · 只判断音高，音符间距不代表时值</p>`)
+ <p class="scoreNote">最高音摘练</p>`)
 }
 const questions=[['四分音符在 4/4 拍中占几拍？','1 拍','2 拍','4 拍'],['G 大调的调号是什么？','升 F','降 B','升 C'],['C 大三和弦由哪些音组成？','C E G','C E♭ G','C F A'],['一个八度包含几个半音？','12','7','8']]
 function answer(v){
@@ -1346,7 +1346,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <span class="hands" aria-label="练习声部"><button data-hand="2">双手</button><button data-hand="0">右手</button><button data-hand="1">左手</button></span>
 </span></span>
 <span class="scrollPane"><span class="paper"><span id="systems"></span>
-<span class="source">F. Beyer · Op. 101 · 1850　/　练习版重排，按起音间隔简化时值</span></span></span>
+<span class="source">F. Beyer · Op. 101 · 1850　/　练习版</span></span></span>
 <span class="dock">
 <span class="progressTrack"><span id="progressFill"></span></span>
 <span class="w">
