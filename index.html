@@ -239,7 +239,15 @@ function show(i,html=''){
  shell.classList.toggle('library',html.includes('class="searchBar"')||html.includes('class="bookInfo"'));page.scrollTop=0
  page.classList.toggle("dailyPage",i===2)
  main.hidden=i!==0||!!html;page.hidden=!main.hidden;page.innerHTML=html
- tabs.innerHTML=['首页','教材','练习','记录'].map((x,j)=>`<button class="${j===0&&run?'playing ':''}${i===j?'active':''}" onclick="go(${j})"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="${j===2?'M9 18V5l12-3v13M9 18a3.5 2.8 0 1 1-7 0a3.5 2.8 0 1 1 7 0M21 15a3.5 2.8 0 1 1-7 0a3.5 2.8 0 1 1 7 0':paths[j===3?2:j]}"/></svg>${x}</button>`).join('')
+ tabs.style.setProperty('--tab',i)
+ tabs.setAttribute('aria-label','主导航')
+ if(!tabs.childElementCount)tabs.innerHTML=['首页','教材','练习','记录'].map((x,j)=>`<button class="${j===0&&run?'playing ':''}${i===j?'active':''}" onclick="go(${j})"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="${j===2?'M9 18V5l12-3v13M9 18a3.5 2.8 0 1 1-7 0a3.5 2.8 0 1 1 7 0M21 15a3.5 2.8 0 1 1-7 0a3.5 2.8 0 1 1 7 0':paths[j===3?2:j]}"/></svg>${x}</button>`).join('')
+ Array.from(tabs.children).forEach((button,j)=>{
+  button.classList.toggle('active',i===j)
+  button.classList.toggle('playing',j===0&&run)
+  if(i===j)button.setAttribute('aria-current','page')
+  else button.removeAttribute('aria-current')
+ })
  window.scrollTo(0,0)
 }
 const glyphs=[
@@ -265,6 +273,57 @@ function go(i){
  if(i===3)records()
  window.dispatchEvent(new Event('pn-screen'))
 }
+
+// Delegate gestures to stable containers: the question itself is rebuilt after grading.
+function horizontalDrag(root,selector,threshold,move,finish){
+ let start,blockUntil=0
+ root.addEventListener('pointerdown',e=>{
+  if(!e.isPrimary||e.button!==0)return
+  blockUntil=0
+  const el=e.target.closest(selector)
+  start=el?{el,id:e.pointerId,x:e.clientX,y:e.clientY,drag:false}:null
+ })
+ root.addEventListener('pointermove',e=>{
+  if(!start||start.id!==e.pointerId)return
+  const dx=e.clientX-start.x,dy=e.clientY-start.y
+  if(!start.drag){
+   if(Math.abs(dy)>9&&Math.abs(dy)>Math.abs(dx)){start=null;return}
+   if(Math.abs(dx)<8)return
+   start.drag=true
+   start.el.setPointerCapture(e.pointerId)
+   start.el.classList.add('dragging')
+  }
+  move(start.el,e.clientX,dx)
+ })
+ function end(e){
+  if(!start||start.id!==e.pointerId)return
+  if(e.type==='lostpointercapture'&&e.target!==start.el)return
+  const s=start;start=null
+  if(!s.drag)return
+  s.el.classList.remove('dragging')
+  blockUntil=performance.now()+500
+  const dx=e.clientX-s.x
+  finish(s.el,e.clientX,e.type==='pointerup'&&Math.abs(dx)>=threshold?dx:0)
+ }
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(type,end)
+ root.addEventListener('click',e=>{
+  if(e.detail&&performance.now()<blockUntil){e.preventDefault();e.stopImmediatePropagation()}
+ },true)
+}
+const tabPosition=(el,x)=>{
+ const rect=el.getBoundingClientRect()
+ return Math.min(3,Math.max(0,(x-rect.left-5)*4/(rect.width-10)-.5))
+}
+horizontalDrag(tabs,'#tabs',10,(el,x)=>el.style.setProperty('--tab',tabPosition(el,x)),(el,x,dx)=>{
+ const i=Array.from(el.children).findIndex(b=>b.classList.contains('active'))
+ const j=dx?Math.round(tabPosition(el,x)):i
+ el.style.setProperty('--tab',j)
+ if(j!==i)go(j)
+})
+horizontalDrag(page,'.readKeys',30,()=>{},(el,x,dx)=>{
+ if(dx&&el.isConnected)drill.shift(dx<0?1:-1)
+})
+
 
 const names='C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' ')
 const groups=['大字二组','大字一组','大字组','小字组','小字一组','小字二组','小字三组','小字四组','小字五组']
@@ -317,9 +376,6 @@ function answer(v){
  if(v!==expected){msg.style.color='#d94a37';msg.textContent='再试一次';return}
  if(++pos===12){pos=0;show(1,'<div class="card messageCard"><h3>练习完成</h3><button class="primary" onclick="backToBook()">返回选择</button></div>');return}
  lesson()
-}
-function exerciseChoices(m){
- return '<span class="quick" role="group" aria-label="练习类型">'+['识谱','音程','乐理'].map((label,i)=>`<button class="shortcut" aria-pressed="${i===m}" onclick="drill.tab(${i})">${uiIcon(i)}${label}</button>`).join('')+'</span>'
 }
 const practiceStats=(()=>{
  const key='piano.insights.1'
@@ -437,7 +493,7 @@ const drill=(()=>{
  const currentQ=()=>current()?.items[current().i]
  function extra(m){return group(m===0?reading():m===1?shuffle([...steps(),...intervals()]):extraTheory())}
  let listening=false
- function resetPad(){listening=false;const x=currentQ();slotOct=x?.p?.o??4;alter=0}
+ function resetPad(){listening=false;const x=currentQ();if(x?.type==='read')readOct=targetOct(x);slotOct=x?.p?.o??4;alter=0}
  function tab(m){
   load();which=m;kind='daily';resetPad();draw()
  }
@@ -451,10 +507,13 @@ const drill=(()=>{
   save();resetPad();draw()
  }
  function customStaff(x){
-  const bass=x.bass,y=98-x.j*6
+  const bass=x.bass,y=98-(x.j??4)*6
   let clef=bass?'<g fill="#20232b"><path d="M6 105Q36 84 32 67C29 50 8 54 7 69C3 48 37 45 40 66Q44 88 6 105"/><circle cx="12" cy="63" r="6"/><circle cx="47" cy="56" r="2.6"/><circle cx="47" cy="68" r="2.6"/></g>':'<g transform="translate(26 86) scale(1.14)" fill="#20232b"><path fill-rule="evenodd" d="M2 9C-13 10 -20 -3 -13 -15C-9 -22 -1 -27 4 -34C8 -39 10 -44 8 -48C2 -46 -1 -38 0 -30L7 10C10 26 3 30 -5 27C-11 25 -12 16 -6 15A4.4 4.4 0 1 1 -6 24C-1 29 7 25 5 11L-2 -28C-5 -43 1 -52 7 -55C17 -43 11 -28 1 -20C-8 -12 -15 -6 -11 2C-7 10 8 11 10 1C12 -10 -3 -11 -4 -2Q-4.5 2 -1 4Q-9 2 -7 -6C-4 -17 13 -15 14 -3C15 4 9 9 2 9Z"/></g>'
+  const ledger=[]
+  for(let k=-2;k>=x.j;k-=2)ledger.push(98-k*6)
+  for(let k=10;k<=x.j;k+=2)ledger.push(98-k*6)
   const accidental=x.sharp?`<g transform="translate(155 ${y})" stroke="#171a20"><path d="M-3-11V13M3-13V11" stroke-width="1.6"/><path d="M-6-3L6-6M-6 6L6 3" stroke-width="3"/></g>`:''
-  return '<svg viewBox="0 10 320 123">' +[50,62,74,86,98].map(h=>'<path stroke="#818894" d="M0 '+h+'H320"/>').join('')+clef+(x.blank?'':accidental+(x.j===-2||x.j===10?'<path d="M166 '+y+'h28" stroke="#181a20" stroke-width="1.7"/>':'')+'<ellipse cx="180" cy="'+y+'" rx="8" ry="5.5" fill="#171a20" transform="rotate(-20 180 '+y+')"/><path d="M'+(y<=74?173:187)+' '+y+'v'+(y<=74?33:-33)+'" stroke="#171a20" stroke-width="2"/>')+'</svg>'
+  return '<svg viewBox="0 '+Math.min(10,y-10)+' 320 '+(Math.max(133,y+12)-Math.min(10,y-10))+'">' +[50,62,74,86,98].map(h=>'<path stroke="#818894" d="M0 '+h+'H320"/>').join('')+clef+(x.blank?'':accidental+ledger.map(t=>'<path d="M166 '+t+'h28" stroke="#181a20" stroke-width="1.7"/>').join('')+'<ellipse cx="180" cy="'+y+'" rx="8" ry="5.5" fill="#171a20" transform="rotate(-20 180 '+y+')"/><path d="M'+(y<=74?173:187)+' '+y+'v'+(y<=74?33:-33)+'" stroke="#171a20" stroke-width="2"/>')+'</svg>'
  }
  function solution(x){
   if(x.type==='chord')return [x.n,x.n+4,x.n+7]
@@ -464,6 +523,7 @@ const drill=(()=>{
   if(x.type==='degree'){let s=scale(x.key);return [x.key==='C'?'无':x.key==='F'?'♭B':'♯F',pitchClass(s[2]),pitchClass(s[6])]}
   return [x.correct]
  }
+ const pretty=value=>String(value).replace(/^([♯♭♮])/, '<span class="accMark">$1</span>')
  function display(v,x){
   if(v==null)return '—'
   if(x.type==='step')return typeof v==='object'?label(v):label(pickTone(v,x.p.a<0))
@@ -492,11 +552,11 @@ const drill=(()=>{
   else why=x.key+' 大调'+(x.key==='G'?'要把 F 写成 ♯F，不能用 ♭G 替代。':x.key==='F'?'要把 B 写成 ♭B，不能用 ♯A 替代。':'没有升降号。')+'大调各级的字母要依次排列。'
   if(result&&x.type==='step'&&g.values.some((p,i)=>label(p)!==ans[i]))why='你写的是等音，音高正确。'+why
   const detail=x.type==='chord'?ans.join(' + '):x.type==='step'?'下方 '+ans[0]+'　上方 '+ans[1]:x.type==='scale'?scale(x.key).map(pitchClass).join(' · '):x.type==='degree'?'调号 '+ans[0]+'　Ⅲ '+ans[1]+'　Ⅶ '+ans[2]:ans[0]
-  return `<span class="explain ${result?'yes':'no'}"><b>${result?(g.assist?'提示后答对':'独立答对'):'再看一下'}　${detail}</b><span>${why}</span>${x.type==='read'?`<span class="replay">${!result?`<button onclick="soundNote(${g.values[0]})">听我的音 · ${nameOf(g.values[0])}</button>`:''}<button onclick="soundNote(${x.n})">听正确音 · ${nameOf(x.n)}</button></span>`:''}${!result&&['step','read','chord','interval'].includes(x.type)?keyboardMini(x.type==='step'?[...s,midi(x.p)]:x.type==='interval'?[x.n,x.n2]:s):''}${(!result||g.stars||g.assist)&&state.review[ident(x)]?'<span>已加入复习 · '+state.review[ident(x)].due.slice(5)+'</span>':''}</span><button class="action" onclick="drill.next()">${g.i===g.items.length-1?'查看结果':'下一题'}</button>`
+  return `<span class="explain ${result?'yes':'no'}"><b>${result?(g.assist?'提示后答对':'独立答对'):'再看一下'}　${detail}</b><span>${why}</span>${x.type==='read'?`<span class="replay">${!result?`<button onclick="soundNote(${g.values[0]})">听我的音 · ${nameOf(g.values[0])}</button>`:''}<button onclick="soundNote(${x.n})">听正确音 · ${nameOf(x.n)}</button></span>`:''}${!result&&['step','chord','interval'].includes(x.type)?keyboardMini(x.type==='step'?[...s,midi(x.p)]:x.type==='interval'?[x.n,x.n2]:s):''}${(!result||g.stars||g.assist)&&state.review[ident(x)]?'<span>已加入复习 · '+state.review[ident(x)].due.slice(5)+'</span>':''}</span><button class="action" onclick="drill.next()">${g.i===g.items.length-1?'查看结果':'下一题'}</button>`
  }
  function slot(i,x){
   const g=current(),v=g.values[i]
-  return `<button class="fillSlot ${g.graded?(valid(x,v,i)?'right':'wrong'):g.slot===i?'focusSlot':''}" ${g.graded?'disabled':''} onclick="drill.focus(${i})">${display(v,x)}</button>`
+  return `<button class="fillSlot ${g.graded?(valid(x,v,i)?'right':'wrong'):g.slot===i?'focusSlot':''}" ${g.graded?'disabled':''} onclick="drill.focus(${i})">${pretty(display(v,x))}</button>`
  }
  function assistOptions(x,i){
   const s=solution(x)[i]
@@ -543,7 +603,7 @@ const drill=(()=>{
   else if(x.type==='choice')body=['拍号下方的 4 代表四分音符为一拍。','从 G 起按大调音阶排列，检查第七级。','大三和弦的相邻音程依次是大三度和小三度。','从 C 数到上方的 C，数相邻琴键之间的距离。'][questions.findIndex(t=>t[0]===x.text)]||'试着在琴键上推导。'
   else if(x.type==='interval')body='先连起音和终音一起数音名字母，再数半音。两音相距 '+x.d+' 个半音。'
   else if(x.type==='degree'&&g.slot===0)body='大调的第 Ⅲ 到 Ⅳ 级、Ⅶ 到 Ⅰ 级相隔半音。'
-  else body=(title?title+' · ':'')+'试着从四个音中选出答案'+`<span class="fourPicks">${opts.map((v,i)=>`<button onclick="drill.pickHint(${i})">${display(v,x)}</button>`).join('')}</span>`
+  else body=(title?title+' · ':'')+'试着从四个音中选出答案'+`<span class="fourPicks">${opts.map((v,i)=>`<button onclick="drill.pickHint(${i})">${pretty(display(v,x))}</button>`).join('')}</span>`
   return '<span class="hintPanel">'+body+'</span>'
  }
  function pickHint(i){
@@ -570,19 +630,57 @@ const drill=(()=>{
  function inputPad(x){
   const g=current(),isStep=x.type==='step',isSig=x.type==='degree'&&g.slot===0
   const full=solution(x).every((_,i)=>g.values[i]!=null)
-  let edit=isSig?'<span class="sigPad">'+['无','♯F','♭B','♯C'].map(v=>`<button onclick="drill.setValue('${v}')">${v}</button>`).join('')+'</span>':`<span class="noteEdit">${isStep?`<select aria-label="音组" onchange="drill.oct(+this.value)">${groups.map((v,i)=>`<option value="${i}" ${i===slotOct?'selected':''}>${v} · ${label({l:i?0:5,o:i,a:0})}</option>`).join('')}</select>`:''}<span class="alters">${[-1,0,1].map(a=>`<button aria-pressed="${a===alter}" onclick="drill.acc(${a})">${sign(a)||'♮'}</button>`).join('')}</span></span>
-  <span class="notePad">${[0,1,2,3,4,5,6].map(l=>`<button ${isStep&&((slotOct===0&&l<5)||(slotOct===8&&l>0))?'disabled':''} onclick="drill.note(${l})">${isStep?label({o:slotOct,l,a:alter}):pitchClass({l,a:alter})}</button>`).join('')}</span>`
+  let edit=isSig?'<span class="sigPad">'+['无','♯F','♭B','♯C'].map(v=>`<button onclick="drill.setValue('${v}')">${pretty(v)}</button>`).join('')+'</span>':`<span class="noteEdit">${isStep?`<select aria-label="音组" onchange="drill.oct(+this.value)">${groups.map((v,i)=>`<option value="${i}" ${i===slotOct?'selected':''}>${v} · ${label({l:i?0:5,o:i,a:0})}</option>`).join('')}</select>`:''}<span class="alters">${[-1,0,1].map(a=>`<button aria-pressed="${a===alter}" onclick="drill.acc(${a})">${sign(a)||'♮'}</button>`).join('')}</span></span>
+  <span class="notePad">${[0,1,2,3,4,5,6].map(l=>`<button ${isStep&&((slotOct===0&&l<5)||(slotOct===8&&l>0))?'disabled':''} onclick="drill.note(${l})">${pretty(isStep?label({o:slotOct,l,a:alter}):pitchClass({l,a:alter}))}</button>`).join('')}</span>`
   return edit+`<button class="action" ${full?'':'disabled'} onclick="drill.submit()">提交答案</button>`
  }
+ let readOct=4,showNames=localStorage.getItem('pn.keyNames')==='1'
+ function targetOct(x){
+  return Math.max(2,Math.min(5,Math.floor((x.n-Number(x.n===72||x.n===60&&x.bass))/12)-1))
+ }
+ function shift(delta){
+  if(currentQ()?.type!=='read')return
+  const next=Math.max(2,Math.min(5,readOct+delta))
+  if(next!==readOct){readOct=next;refreshKeys()}
+ }
+ function refreshKeys(){
+  const el=page.querySelector('.readBoard')
+  if(el)el.outerHTML=readBoard(currentQ())
+ }
+ function namesToggle(){
+  showNames=!showNames
+  localStorage.setItem('pn.keyNames',showNames?'1':'0')
+  refreshKeys()
+ }
+ function readBoard(x){
+  const g=current(),show=showNames||g.graded,start=12*(readOct+1)
+  const key=(n,i,black=false)=>{
+   const selected=g.graded?(n===x.n?' goodKey':n===g.values[0]?' missedKey':''):''
+   const text=show||n===60?pretty(nameOf(n)):''
+   return `<button data-tone="${n}" class="${black?'black':'whiteKey'}${selected}" aria-label="${nameOf(n)}" ${black?'style="left:'+((i+1)*12.5-3.8)+'%;width:7.6%"':''} onclick="${g.graded?'soundNote':'answer'}(${n})"><span>${text}</span></button>`
+  }
+  const keys=[...nat,12].map((v,i)=>key(start+v,i)+([0,1,3,4,5].includes(i)?key(start+v+1,i,true):'')).join('')
+  return `<div class="readBoard${g.graded?' answered':''}">
+    <div class="readOct"><button aria-label="低一个八度" ${readOct===2?'disabled':''} onclick="drill.shift(-1)">‹</button>
+    <b aria-live="polite">${groups[readOct]}</b><button aria-label="高一个八度" ${readOct===5?'disabled':''} onclick="drill.shift(1)">›</button></div>
+    <span class="keys readKeys">${keys}</span>
+    ${g.graded?'':`<span class="listenRow">
+     <button class="showNames" role="switch" aria-checked="${showNames}" onclick="drill.namesToggle()">显示音名<i></i></button>
+     <button class="listenSwitch" aria-pressed="${listening}" onclick="drill.listen()">${listening?'返回答题':'自由试听'}</button>
+     ${!listening&&!g.candidates?.[0]?hintPanel(x):''}</span>${!listening&&g.candidates?.[0]?hintPanel(x):''}`}
+   </div>`
+ }
+
+
  function content(x){
   const g=current()
   let prompt='',visual='',controls=''
   if(x.type==='step'){
-   prompt='下方和上方各一个'+(x.d===1?'半音':'全音')
-   visual=`<span class="stepRow"><span>下方音${slot(0,x)}</span><span>已知音<b>${label(x.p)}</b></span><span>上方音${slot(1,x)}</span></span>`
+   prompt='写出 '+pretty(label(x.p))+' 上下各一个'+(x.d===1?'半音':'全音')
+   visual=`<span class="stepRow"><span>下方音${slot(0,x)}</span><span>已知音<b>${pretty(label(x.p))}</b><small>${groups[x.p.o]}</small></span><span>上方音${slot(1,x)}</span></span>`
   }else if(x.type==='scale'){
    prompt='补全 '+x.key+' 自然大调'
-   visual='<span class="scaleRow">'+scale(x.key).map((p,i)=>`<span>${degree[i]}${x.slots.includes(i)?slot(x.slots.indexOf(i),x):'<b>'+pitchClass(p)+'</b>'}</span>`).join('')+'</span>'
+   visual='<span class="scaleRow">'+scale(x.key).map((p,i)=>`<span>${degree[i]}${x.slots.includes(i)?slot(x.slots.indexOf(i),x):'<b>'+pretty(pitchClass(p))+'</b>'}</span>`).join('')+'</span>'
   }else if(x.type==='degree'){
    prompt=x.key+' 大调的调号和音级'
    visual='<span class="stepRow">'+['调号','Ⅲ 级','Ⅶ 级'].map((a,i)=>'<span>'+a+slot(i,x)+'</span>').join('')+'</span>'
@@ -591,42 +689,59 @@ const drill=(()=>{
    visual='<span class="chordLabel">'+(g.values.length?g.values.map(nameOf).join(' + '):'选三个琴键，再次点击可取消')+'</span>'
    controls=chordKeys(x)
   }else if(x.type==='read'){
-   prompt=(x.bass?'低音':'高音')+'谱表 · 请弹出这个音'
+   prompt=(x.bass?'低音':'高音')+'谱表'
    visual=customStaff(listening?{bass:x.bass,blank:true}:x)
    if(listening)prompt='<span id="playedPitch" aria-live="polite">自由试听 · 不计分</span>'
-   const start=x.bass?(x.n<48?40:48):(x.n<72?60:69)
-   const whites=Array.from({length:18},(_,i)=>i+start).filter(n=>nat.includes(n%12)).slice(0,8)
-   controls='<span class="keys">'+whites.map((n,i)=>`<button onclick="answer(${n})">${nameOf(n)}</button>${whites[i+1]-n===2?`<button class="black" aria-label="${nameOf(n+1)}" style="left:${(i+1)*12.5-3.8}%;width:7.6%" onclick="answer(${n+1})">${nameOf(n+1)}</button>`:''}`).join('')+'</span>'
+   controls=readBoard(x)
   }else{
    prompt=x.text||'两个音相隔什么音程？'
    visual=x.type==='interval'?staff([x.n,x.n2]).replace('0 -35 320 189','0 -2 320 137'):''
    controls='<span class="grid">'+x.opts.map((opt,i)=>`<button onclick="drill.choice(${i})">${opt}</button>`).join('')+'</span>'
   }
-  if(g.graded&&['read','interval','choice'].includes(x.type))visual+='<span class="yourAnswer">你的答案　'+display(g.values[0],x)+'</span>'
-  if(x.type==='read'&&!g.graded){
-   controls+='<span class="listenRow"><button class="listenSwitch" aria-pressed="'+listening+'" onclick="drill.listen()">'+
-    '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>'+
-    (listening?'返回答题':'自由试听')+'</button>'+(!listening&&!g.candidates?.[0]?hintPanel(x):'')+'</span>'
-   if(!listening&&g.candidates?.[0])controls+=hintPanel(x)
-  }
-  return `<span class="exerciseBody"><span class="askBox"><b>${prompt}</b>${visual}</span><span class="response">${g.graded?feedback(x):(controls||inputPad(x))+(x.type==='read'?'':hintPanel(x))}</span></span>`
+  if(g.graded&&['interval','choice'].includes(x.type))visual+='<span class="yourAnswer">你的答案　'+display(g.values[0],x)+'</span>'
+  return `<span class="exerciseBody ${x.type}${g.graded?' graded':''}"><span class="askBox"><b>${prompt}</b>${visual}</span><span class="response">${g.graded?(x.type==='read'?controls:'')+feedback(x):(controls||inputPad(x))+(x.type==='read'?'':hintPanel(x))}</span></span>`
  }
+ function header(m){
+  const done=g=>Math.min(g.items.length,g.i+Number(!!g.graded))
+  const total=state.daily.reduce((sum,g)=>sum+done(g),0)
+  const limit=state.daily.reduce((sum,g)=>sum+g.items.length,0)
+  const ring=total===limit?'<circle fill="#23b66b" cx="14" cy="14" r="13"/><path d="m8 14 4 4 8-9" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4"/>':
+   `<circle cx="14" cy="14" r="11.5" stroke="#d9dbe1"/><circle cx="14" cy="14" r="11.5" transform="rotate(-90 14 14)" stroke="#087aff" stroke-linecap="round" pathLength="100" stroke-dasharray="${100*total/limit} 100" opacity="${total?1:0}"/>`
+  const menus=[['daily','今日练习'],['more','加练'],['review','复习 · '+due().length]]
+  return `<div class="drillHeader">
+   <label class="drillKind">${kind==='daily'?'练习':kind==='more'?'加练':'复习'}<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 6l5 5 5-5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/></svg>
+   <select aria-label="练习模式" onchange="drill.kind(this.value)">${menus.map(([v,text])=>`<option value="${v}" ${kind===v?'selected':''}>${text}</option>`).join('')}</select></label>
+   <span class="todayCount" role="status"><svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke-width="3" aria-hidden="true">${ring}</svg>今日 ${total}/${limit}</span>
+   <button class="ruleInfo" aria-label="出题规则与星标" aria-haspopup="dialog" onclick="document.getElementById('drillRules').showModal()"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.3"/><path d="M12 10.7v5.7" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.1" stroke="none" fill="currentColor"/></svg></button>
+   </div><div class="practiceSegments" role="group" aria-label="今日练习进度">${['识谱','音程','乐理'].map((label,i)=>`<button aria-pressed="${i===m}" onclick="drill.tab(${i})">${label} ${done(state.daily[i])}/${state.daily[i].items.length}</button>`).join('')}</div>`
+ }
+ const help=`<dialog id="drillRules" aria-labelledby="rulesTitle">
+  <div><strong id="rulesTitle">出题规则与星标</strong><button onclick="this.closest('dialog').close()">完成</button></div>
+  <p><b>今日练习</b>识谱 20 题，高低音谱表各 10 题。音程 12 题，练习半音和全音。乐理 3 题，练习大调和音级。</p>
+  <p><b>作答</b>识谱点键即答，中央 C 标为 c¹。左右滑动键盘切换音组。音程按音高判分，大调按拼写判分。每题只计第一次提交，全部填对才算正确。使用提示后单独统计。</p>
+  <p><b>标记与复习</b>点一次 ★ 表示需要推导，点两次 ★★ 表示反复思考，再点取消。错题、提示题和星标题明天复习，独立答对后隔 3 天、7 天再练。</p>
+  <p><b>加练</b>点左上角标题切换加练和复习。加练、复习和自由试听不计入今日进度。</p>
+ </dialog>`
+
+
  function draw(){
   const g=current(),x=currentQ(),m=x?.m??which
   mode=m
-  const total=state.daily.reduce((n,z)=>n+z.i+Number(z.graded),0)
-  const top=exerciseChoices(m)+`<span class="dailyNav">${[['daily','今日 '+total+'/'+state.daily.reduce((sum,g)=>sum+g.items.length,0)],['more','加练'],['review','复习 '+due().length]].map(([k,v])=>`<button aria-pressed="${k===kind}" onclick="drill.kind('${k}')">${v}</button>`).join('')}</span>`
-  const help='<details class="studyTips"><summary>出题规则与星标</summary>每日 20 道识谱（高、低音谱表各 10 道）、12 道半音或全音、3 道自然大调。识谱点琴键即作答，自由试听时只发声，不计分。音程填空先选音组，再选升降号和音名，按实际音高判分。大调按拼写判分。每题提交一次，全部填对才算正确。★ 表示需要推导，★★ 表示反复思考。错题、提示题或星标题明天复习，独立答对后隔 3 天、7 天再练。提示会标记整题，不计入独立答对。加练含谱面音程、和弦与基础乐理。升降号放在音名前，例如 ♯f¹。中央 C 写作 c¹（C4）。</details>'
+  const top=header(m)
   let body
   if(!x){
    const count=g.items.length,upcoming=Object.values(state.review).map(a=>a.due).sort()[0]
    const nextModule=state.daily.findIndex(z=>z.i<z.items.length)
    body=`<span class="summaryBox"><b>${count?'答对 '+g.hits+' / '+count+' 题':upcoming?'最近一次复习在 '+upcoming:'今天没有到期的错题或星标题'}</b>${kind==='daily'&&nextModule!==-1?`<button class="action" onclick="drill.tab(${nextModule})">继续${titles[nextModule]}</button>`:''}${kind==='review'&&due().length?'<button class="action" onclick="drill.kind(\'review\')">继续复习</button>':''}<button class="action" onclick="drill.again()">再练一组${['识谱','音程','乐理'][which]}</button></span>`
   }else{
-   body=`<span class="quizHead"><span>第 ${g.i+1} / ${g.items.length} 题</span><span class="drillSteps"><span style="width:${100*(g.i+Number(g.graded))/g.items.length}%"></span></span><button class="star" aria-label="标记难度" ${g.graded?'disabled':''} onclick="drill.star()">${['☆☆','★☆','★★'][g.stars]}</button></span>${content(x)}`
+   body=`<span class="quizHead"><span>第 ${g.i+1} / ${g.items.length} 题</span><span class="drillSteps"><span style="width:${100*(g.i+Number(g.graded))/g.items.length}%"></span></span><button class="star" data-stars="${g.stars}" aria-label="标记难度" ${g.graded?'disabled':''} onclick="drill.star()">${['☆ 标记','★ 标记','★★'][g.stars]}</button></span>${content(x)}`
   }
   show(2,top+'<span class="exerciseBlock">'+body+help+(saveFail?'<p>本次进度暂时无法保存</p>':'')+'</span>')
   if(listening)practiceStats.pause();else practiceStats.start(g)
+  if(g.graded){
+   const next=page.querySelector('.graded .action')
+   if(next)page.scrollTop=Math.max(0,next.getBoundingClientRect().bottom-tabs.getBoundingClientRect().top+10)
+  }
  }
  function focus(i){const g=current();g.slot=i;alter=0;const v=g.values[i];if(currentQ()?.type==='step')slotOct=v?.o??currentQ().p.o;draw()}
  function setValue(v){
@@ -655,7 +770,8 @@ const drill=(()=>{
      const sharp=!nat.includes(i%12)
      // Staff positions start at G2 for bass and E4 for treble.
      const j=Math.floor(i/12)*7+nat.indexOf(i%12-Number(sharp))-(x.bass?25:37)
-     p.closest('.askBox').querySelector('svg').outerHTML=customStaff({bass:x.bass,j,sharp})
+     const bass=i<60||i===60&&readOct===3
+     p.closest('.askBox').querySelector('svg').outerHTML=customStaff({bass,j:j+(x.bass?25:37)-(bass?25:37),sharp})
     }
     return
    }
@@ -665,6 +781,7 @@ const drill=(()=>{
  function submit(){
   const g=current(),x=currentQ()
   if(g.graded||!x||!solution(x).every((_,i)=>g.values[i]!=null))return
+  if(x.type==='read')readOct=targetOct(x)
   const good=solution(x).every((_,i)=>valid(x,g.values[i],i))
   practiceStats.add(x,g,good);logAnswer(good);g.graded=true;g.lastOK=good;g.hits+=Number(good)
   const id=ident(x),r=state.review[id]
@@ -682,7 +799,7 @@ const drill=(()=>{
  }
  function again(){state.extras[which]=extra(which);setKind('more')}
  function star(){const g=current();g.stars=(g.stars+1)%3;save();draw()}
- return {reset(){state=null;kind='daily'},listen(){listening=!listening;draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
+ return {reset(){state=null;kind='daily'},shift,namesToggle,listen(){listening=!listening;if(!listening)readOct=targetOct(currentQ());draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
 })()
 </script>
 <style>
@@ -1174,12 +1291,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 </style>
 <style>
 #shell #page.dailyPage{padding:20px 17px 28px}
-#shell .dailyPage .quick{gap:10px}
-#shell .dailyPage .quick button{min-height:72px;aspect-ratio:1.45;gap:5px;font-size:15px}
-#shell .dailyPage .dailyNav{display:flex;background:#e7eaf1;border-radius:12px;gap:3px;padding:3px;margin-top:18px}
-#shell .dailyNav button{border-radius:9px;height:35px;color:#626a78;flex:1;padding:0;font-size:14px;white-space:nowrap}
-#shell .dailyNav button:first-child{flex:1.25}
-#shell .dailyNav button[aria-pressed=true]{color:#171922;background:white;box-shadow:0 1px 4px #14203a14;font-weight:600}
 #shell .dailyPage .exerciseBlock{margin:10px 0 0}
 #shell .dailyPage .quizHead{grid-template-columns:1fr 1.3fr 1fr;margin-bottom:8px}
 #shell .dailyPage .drillSteps{background:#e2e6ef;border-radius:5px}
@@ -1647,4 +1758,157 @@ if('serviceWorker' in navigator && window.isSecureContext){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)reg.update().catch(()=>{})})
  }).catch(()=>{offlineState='未完成离线缓存，请联网重新打开';updateBadge()})
 }else{offlineState='当前浏览器或地址不支持离线缓存';updateBadge()}
-</script><script src="./practice.js"></script><script src="./library.js"></script></body></html>
+</script><style>
+/* Floating navigation */
+#shell{--navH:64px;--navB:max(10px,env(safe-area-inset-bottom));--under:calc(var(--navH) + var(--navB) + 18px)}
+#shell #tabs,#shell.library #tabs{
+ position:absolute;z-index:10;isolation:isolate;bottom:var(--navB);left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));width:auto;max-width:470px;height:var(--navH);margin:auto;padding:4px;
+ border:1px solid #ffffffef;border-radius:50px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+ background:linear-gradient(165deg,#ffffffeb,#fafaffc9);-webkit-backdrop-filter:blur(24px) saturate(175%);backdrop-filter:blur(24px) saturate(175%);
+ box-shadow:0 8px 29px #1b233718,0 1px 4px #1b233708,inset 0 1px #fff
+}
+#shell #tabs:before{content:'';position:absolute;z-index:-1;left:4px;inset-block:4px;width:calc((100% - 8px) / 4);transform:translate3d(calc(var(--tab,0)*100%),0,0);border-radius:40px;background:#dcebffed;transition:transform .32s cubic-bezier(.22,1.18,.36,1)}
+#shell #tabs.dragging:before{transition:none;transform:translate3d(calc(var(--tab)*100%),0,0) scale(1.06,1.09);background:#d5e9ffde;box-shadow:inset 0 1px 2px white,0 3px 10px #35699822}
+#shell #tabs button{padding:0;min-width:0;min-height:0;color:#393940;font-size:11px;font-weight:500;border-radius:40px;background:none;touch-action:none;transition:color .16s}
+#shell #tabs button.active{color:#006df1;font-weight:600}
+#shell #tabs button svg{width:21px;height:21px;stroke-width:2}
+#shell #tabs .playing:after{top:5px}
+#shell #page,#shell.library #page,#shell #page.dailyPage,#shell #page.dailyPage:has(.exerciseBlock),#shell main:not([hidden]){padding-bottom:var(--under);scroll-padding-bottom:var(--under)}
+#shell #page.dailyPage{background:#f2f2f7;color:#1d1d22;padding-inline:clamp(14px,5.4vw,23px);padding-top:clamp(12px,2.5dvh,24px)}
+.drillHeader,.readBoard,.readOct,#drillRules div{padding:0;background:none;border-radius:0}
+#drillRules strong{font:inherit;font-weight:650;letter-spacing:0;padding:0}
+.drillHeader,.drillKind,.todayCount,.ruleInfo,.readOct,.showNames{display:flex;align-items:center}
+.drillHeader{gap:12px;margin-bottom:14px}
+.drillKind{font-size:28px;font-weight:700;line-height:1.2;position:relative;gap:6px;letter-spacing:-.5px}
+.drillKind select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:16px}
+.drillKind:focus-within{outline:2px solid #007aff;outline-offset:5px;border-radius:8px}
+.drillKind svg{color:#7d7d86}
+.todayCount{margin-left:auto;gap:7px;font-size:15px;color:#616169;font-variant-numeric:tabular-nums;white-space:nowrap}
+#shell .ruleInfo{width:44px;height:44px;justify-content:center;border-radius:15px;background:white;color:#222227}
+#shell .practiceSegments{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;background:#e4e4ea;border-radius:15px;padding:3px;font-variant-numeric:tabular-nums}
+#shell .practiceSegments button{font-size:clamp(13px,3.65vw,15px);font-weight:550;border-radius:12px;padding:0;white-space:nowrap;color:inherit;height:38px;transition:background .18s}
+#shell .practiceSegments button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #1516321f,0 2px 9px #22232b09;font-weight:650}
+#shell .dailyPage .exerciseBlock{margin:13px 0 0}
+#shell .dailyPage .quizHead{margin:0 0 14px;grid-template-columns:auto 1fr auto;gap:10px;font-size:14px;color:#616167;font-variant-numeric:tabular-nums}
+#shell .dailyPage .quizHead .star{height:40px;min-width:62px;padding:0 9px;background:white;letter-spacing:0;font-size:14px;color:#25252b;border-radius:14px}
+#shell .dailyPage .quizHead .star[data-stars]:not([data-stars="0"]){color:#a05b00;background:#fff3d6}
+#shell .dailyPage .drillSteps{background:#d9d9df}
+#shell .dailyPage .drillSteps span{height:5px;transition:width .25s}
+#shell .dailyPage .askBox{border-radius:22px;padding:20px 14px 18px}
+#shell .dailyPage .askBox>b{font-size:18px;color:#18181e;line-height:1.4}
+#shell .dailyPage .stepRow{margin-top:16px;gap:9px}
+#shell .dailyPage .stepRow>span{color:#686870;font-size:13px}
+#shell .dailyPage .stepRow small{display:block;margin-top:2px;font-size:12px;letter-spacing:0}
+#shell .dailyPage .stepRow b,#shell .dailyPage .stepRow .fillSlot{font:500 29px/58px Georgia,"Times New Roman",serif;letter-spacing:0}
+#shell .dailyPage .stepRow b{font-weight:600}
+#shell .dailyPage .fillSlot{background:#f2f2f7;color:#202026;border-radius:15px}
+#shell .dailyPage .focusSlot{background:#e9f3ff;box-shadow:inset 0 0 0 2px #087aff;color:#0674ef}
+#shell .dailyPage .right{background:#e3f7ed;color:#0b8057}
+#shell .dailyPage .wrong{background:#ffedef;color:#c33642}
+#shell .dailyPage .noteEdit select{color:#313139;font-size:15px;min-height:46px;border:0}
+#shell .dailyPage .notePad button,#shell .dailyPage .alters button{height:47px;border-radius:14px;font-size:19px}
+#shell .dailyPage .notePad button{font-size:clamp(16px,5vw,20px)}
+#shell .dailyPage .alters button[aria-pressed=true]{box-shadow:none;background:#ddebff}
+#shell .dailyPage .accMark{display:inline-block;font:500 .65em/1 "Apple Symbols","Segoe UI Symbol",serif;vertical-align:.11em;margin-right:.06em}
+#shell .dailyPage .action:disabled{background:#e4e4ea;color:#686871}
+#shell .dailyPage .hintBtn{margin-top:12px;font-size:15px}
+#drillRules{width:min(92vw,390px);max-height:80dvh;color:#1b1c21;padding:18px 22px 12px;border:0;border-radius:24px;box-shadow:0 12px 60px #1112;margin:auto}
+#drillRules::backdrop{background:#17172354}
+#drillRules div{display:flex;justify-content:space-between;align-items:center;font-size:18px}
+#drillRules button{font-size:16px;color:#0072ef;min-height:36px}
+#drillRules p{font-size:14px;line-height:1.65;color:#56565c}
+#drillRules b{display:block;color:#23232b}
+#shell .dailyPage .read .askBox svg{display:block;max-height:145px;margin:4px auto 0}
+#shell .dailyPage .read .askBox{padding:16px 14px 12px}
+.readOct{justify-content:space-between;margin-bottom:9px}
+#shell .readOct button{width:48px;height:42px;background:white;border-radius:14px;color:#0075f8;font:28px/1 Arial;padding:0 0 3px}
+#shell .readOct button:disabled{color:#c4c5ca}
+.readOct b{font-size:16px;font-weight:600}
+#shell .dailyPage .readKeys{touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;margin:0;isolation:isolate}
+#shell .dailyPage .response .readKeys.keys button{touch-action:pan-y pinch-zoom;height:clamp(125px,22dvh,198px);border-radius:1px 1px 7px 7px;border:1px solid #cdced5;box-shadow:inset 0 -3px #e4e5eb;background:white;color:#212127;font-size:18px;min-width:0}
+#shell .dailyPage .response .readKeys.keys button.black{border-radius:0 0 5px 5px;background:linear-gradient(#171719,#232327);height:60%;box-shadow:inset 0 -4px #111115;border:0;font-size:12px;color:white;margin:0}
+#shell .dailyPage .response .readKeys.keys button:active{background:#aed6ff}
+#shell .dailyPage .response .readKeys.keys .goodKey{background:#d3f6df;color:#087547}
+#shell .dailyPage .response .readKeys.keys .missedKey{background:#ffdedf;color:#bf2828}
+#shell .dailyPage .response .readKeys.keys .black.missedKey{background:#b93240;color:white}
+#shell .readBoard .listenRow{justify-content:space-between;gap:4px;margin-top:12px}
+#shell .readBoard .listenRow button{font-size:14px;white-space:nowrap;margin:0;padding:0 10px}
+#shell .readBoard .showNames{gap:7px;padding-left:0!important;color:#313138;min-height:44px}
+.showNames i{position:relative;width:38px;height:23px;border-radius:20px;background:#d6d6dc;transition:background .18s}
+.showNames i:after{content:'';position:absolute;left:2px;top:2px;width:19px;height:19px;border-radius:20px;background:white;box-shadow:0 1px 4px #0002;transition:transform .18s}
+.showNames[aria-checked=true] i{background:#087aff}
+.showNames[aria-checked=true] i:after{transform:translateX(15px)}
+#shell .dailyPage .read.graded .yourAnswer{margin:0}
+#shell .dailyPage .read.graded .askBox svg{max-height:92px}
+#shell .dailyPage .read.graded .response .readKeys button.whiteKey{height:clamp(97px,15dvh,140px)}
+#shell .readBoard.answered{margin-bottom:12px}
+#shell .dailyPage .read .explain:has(.replay){line-height:1.4;padding:11px 14px}
+@media(max-width:360px),(max-height:715px){
+ #shell{--navH:58px;--navB:max(7px,env(safe-area-inset-bottom))}
+ #shell #page.dailyPage{padding-inline:13px;padding-top:10px}
+ .drillHeader{margin-bottom:9px}
+ .drillKind{font-size:23px}
+ #shell .dailyPage .exerciseBlock{margin-top:8px}
+ #shell .dailyPage .quizHead{margin-bottom:8px}
+ #shell .dailyPage .askBox{padding-block:12px}
+ #shell .dailyPage .stepRow{margin-top:10px}
+ #shell .dailyPage .stepRow b,#shell .dailyPage .stepRow .fillSlot{line-height:45px;font-size:24px}
+ #shell .dailyPage .response{margin-top:10px}
+ #shell .dailyPage .notePad button{height:43px;font-size:16px}
+ #shell .dailyPage .read .askBox svg{max-height:88px}
+ #shell .dailyPage .response .readKeys.keys button.whiteKey{height:clamp(103px,19dvh,134px)}
+ #shell .readBoard .listenRow button{font-size:13px}
+ #shell .dailyPage .read.graded .askBox svg{max-height:70px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #shell{--navH:44px;--navB:max(5px,env(safe-area-inset-bottom))}
+ #shell #tabs button{flex-direction:row;gap:6px;font-size:13px}
+ #shell #page.dailyPage:has(.exerciseBlock){display:grid;grid-template-columns:1fr 1.2fr;grid-template-rows:auto auto;align-content:start;gap:5px 14px;padding-top:6px}
+ .drillHeader{margin:0}
+ #shell .dailyPage .exerciseBlock{grid-column:1/-1;margin:0}
+ #shell .dailyPage .quizHead{margin-bottom:4px}
+ #shell .dailyPage .exerciseBody{grid-template-columns:1fr 1.2fr;align-items:start}
+ #shell .dailyPage .response{margin:0}
+ #shell .dailyPage .read .askBox svg{max-height:125px}
+ #shell .dailyPage .readOct{margin-bottom:5px}
+ #shell .dailyPage .readOct button{height:34px}
+ #shell .dailyPage .readBoard .listenRow{margin-top:3px}
+ #shell .dailyPage .response .readKeys.keys button.whiteKey{height:112px}
+ #shell .dailyPage .graded.read .readBoard{grid-column:1;grid-row:2}
+ #shell .dailyPage .graded.read .response{display:contents}
+ #shell .dailyPage .graded.read .explain{grid-column:2;grid-row:1}
+ #shell .dailyPage .graded.read .action{grid-column:2;grid-row:2}
+}
+@media(prefers-reduced-motion:reduce){#shell #tabs:before,.showNames i,.showNames i:after{transition:none}}
+
+#shell .dailyPage .graded.read .askBox{padding-block:9px}
+#shell .dailyPage .graded.read .askBox svg{max-height:clamp(68px,10dvh,92px);margin:0 auto}
+#shell .dailyPage .graded.read .response{margin-top:9px}
+#shell .dailyPage .graded.read .action{margin-top:9px}
+#shell .answered .readOct{margin-bottom:6px}
+#shell .answered .readOct button{height:36px}
+#shell .dailyPage .graded.read .readKeys.keys button.whiteKey{height:clamp(90px,14dvh,126px)}
+#shell .dailyPage .read .explain .replay button{min-height:34px}
+@media(max-height:610px) and (orientation:portrait){
+ #shell .dailyPage .stepRow b,#shell .dailyPage .stepRow .fillSlot{margin-top:3px;line-height:39px}
+ #shell .dailyPage .stepRow{margin-top:6px}
+ #shell .dailyPage .noteEdit{margin-bottom:6px}
+ #shell .dailyPage .alters button,#shell .dailyPage .noteEdit select{min-height:40px;height:40px}
+ #shell .dailyPage .hintBtn{margin:3px auto 0;padding-block:8px}
+ #shell .dailyPage .read .askBox{padding-block:7px}
+ #shell .dailyPage .read .askBox svg{max-height:70px}
+ #shell .dailyPage .readBoard .listenRow{margin-top:2px}
+ #shell .readOct button{height:37px}
+ #shell .dailyPage .readOct{margin-bottom:5px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #shell .dailyPage .graded.read .readBoard{grid-column:1;grid-row:1/3;margin:0}
+ #shell .dailyPage .graded.read .askBox{display:none}
+ #shell .dailyPage .graded.read{gap:5px 12px}
+ #shell .dailyPage .graded.read .action{margin-top:3px}
+ #shell .dailyPage .exerciseBody{min-width:0}
+ #shell .dailyPage .practiceSegments{align-self:center}
+}
+
+
+</style><script src="./practice.js"></script><script src="./library.js"></script></body></html>
