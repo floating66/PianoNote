@@ -270,7 +270,15 @@ function soundNote(n,seconds,onEnd){
   if(!pianoBus){
    pianoBus=ctx.createDynamicsCompressor()
    pianoBus.threshold.value=-13;pianoBus.ratio.value=5;pianoBus.attack.value=.003
-   pianoBus.connect(ctx.destination)
+   // Leave room for the click. Shape only loud chord transients, keeping
+   // ordinary samples linear. Scale first so peaks over 1 aren't hard-clipped.
+   const headroom=ctx.createGain(),limit=ctx.createWaveShaper()
+   headroom.gain.value=.25
+   limit.curve=Float32Array.from({length:4097},(_,i)=>{
+    const x=(i-2048)/512
+    return Math.abs(x)<=.6?x:Math.sign(x)*(.6+.19*Math.tanh((Math.abs(x)-.6)/.19))
+   })
+   pianoBus.connect(headroom).connect(limit).connect(ctx.destination)
    waves=[[0,1,.46,.19,.08,.04,.03],[0,0,.16,.4,.28,.24,.18,.04,.09,.045,.02]].map(a=>
     ctx.createPeriodicWave(new Float32Array(a.length),new Float32Array(a)))
   }
