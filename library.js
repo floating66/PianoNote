@@ -256,13 +256,102 @@ const Library=(()=>{
  const valid=d=>d&&keys.every(k=>Object.hasOwn(d,k)&&(d[k]===null||typeof d[k]==='object'&&!Array.isArray(d[k])))
  const stamp=x=>x?new Date(x).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):''
  const anchor=()=>read('pn.anchor',null)
+ // A record snapshot includes five independently edited stores. Use the
+ // acknowledged snapshot as the common ancestor, including after offline use.
+ const same=(a,b)=>canonical(a)===canonical(b)
+ const union=(...sources)=>[...new Set(sources.flatMap(v=>Object.keys(v||{})))]
+ const mapFields=(a,b,fn)=>Object.fromEntries(union(a,b).map(k=>[k,fn(k)]).filter(([,v])=>v!==undefined))
+ function reconcile(old,local,cloud,prefer){
+  const previous=old?JSON.parse(old):[]
+  if(old&&(!Array.isArray(previous)||previous.length!==keys.length))throw new SyntaxError()
+  const [logs,stats,drills,positions,titles]=keys
+  const base=Object.fromEntries(keys.map((k,i)=>[k,previous[i]]))
+  const conflicts=new Set(),details=[]
+  function choose(b,l,r,kind){
+   if(same(l,r)||same(b,l))return r
+   if(same(b,r))return l
+   conflicts.add(kind)
+   return prefer==='local'?l:r
+  }
+  function counters(b,l,r,kind){
+   if(!l||same(l,r))return r
+   if(!r)return l
+   const names=union(b,l,r)
+   const dominates=(a,z)=>names.every(n=>(a?.[n]??0)>=(z?.[n]??0))&&
+    (a?.n??0)-(a?.hit??a?.correct??0)>=(z?.n??0)-(z?.hit??z?.correct??0)
+   if(!old||!dominates(l,b)||!dominates(r,b)){
+    if(dominates(r,l))return r
+    if(dominates(l,r))return l
+    conflicts.add(kind)
+    return prefer==='local'?l:r
+   }
+   return Object.fromEntries(names.map(n=>[n,(r[n]??0)+((l[n]??0)-(b?.[n]??0))]))
+  }
+  const result={}
+  for(const key of [logs,stats]){
+   const l=local[key],r=cloud[key]
+   result[key]=!l||!r?l||r:mapFields(l,r,day=>mapFields(l[day],r[day],name=>
+    counters(base[key]?.[day]?.[name],l[day]?.[name],r[day]?.[name],'练习统计')))
+  }
+  const f='@fingering.v1',l=local[positions],r=cloud[positions]
+  result[positions]=mapFields(l,r,id=>{
+   const before=base[positions]?.[id],a=l?.[id],b=r?.[id]
+   if(id===f)return mapFields(a,b,score=>{
+    if(score==='mode'||score==='lastMode')return same(before?.[score],a?.[score])?b?.[score]:a?.[score]
+    const notes=mapFields(a?.[score],b?.[score],note=>{
+     const prior=before?.[score]?.[note],left=a?.[score]?.[note],right=b?.[score]?.[note]
+     if(left!==right&&left!==prior&&right!==prior){
+      const [bar,t,hand,pitch]=note.split(':').map(Number)
+      if(Number.isInteger(pitch)&&pitch>=21&&pitch<=108){
+       const title=local[titles]?.[score.slice(6)]||cloud[titles]?.[score.slice(6)]||''
+       const place=score.startsWith('excerpt:')?'第 '+(1+t/480)+' 音':'第 '+(bar+1)+' 小节'
+       details.push(title+' '+place+' · '+(hand?'左':'右')+'手 '+nameOf(pitch)+' · 本机 '+(left||'自动')+' / 云端 '+(right||'自动'))
+      }
+     }
+     return choose(prior,left,right,'同一个音的指法')
+    })
+    return Object.keys(notes).length?notes:undefined
+   })
+   if(!a||!b)return a||b
+   // Keep the playhead as one unit. A more recent run may start earlier.
+   const latest=same(before,a)?b:same(before,b)||a.when>b.when?a:b
+   return {...latest,errors:counters(before?.errors,a.errors,b.errors,'错音次数')||{}}
+  })
+  result[titles]=mapFields(local[titles],cloud[titles],id=>
+   choose(base[titles]?.[id],local[titles]?.[id],cloud[titles]?.[id],'曲名'))
+  const a=local[drills],b=cloud[drills],d=base[drills]
+  if(!a||!b||same(a,b))result[drills]=a||b
+  else{
+   // A generated quiz is indivisible: never mix answers into another set.
+   const newer=a.date>b.date?a:b
+   const review=mapFields(a.review,b.review,k=>choose(d?.review?.[k],a.review?.[k],b.review?.[k],'复习安排'))
+   const group=(x,y,z)=>{
+    if(!y||!z)return y||z
+    if(same(y,x))return z
+    if(same(z,x))return y
+    const count=g=>(g.i||0)+Number(!!g.graded)
+    if(!count(y)&&!count(z)&&!y.values?.length&&!z.values?.length)return z
+    if(same(y.items,z.items)&&count(y)!==count(z))return count(y)>count(z)?y:z
+    return choose(x,y,z,'答题进度')
+   }
+   result[drills]={...newer,review}
+   if(a.date===b.date){
+    const prior=d?.date===a.date?d:null
+    result[drills].daily=a.daily.map((g,i)=>group(prior?.daily[i],g,b.daily[i]))
+    result[drills].extras=mapFields(a.extras,b.extras,i=>group(prior?.extras?.[i],a.extras?.[i],b.extras?.[i]))
+    if(a.recap||b.recap)result[drills].recap=group(prior?.recap,a.recap,b.recap)
+   }
+  }
+  for(const k of keys)if(!Object.keys(result[k]||{}).length)result[k]=null
+  return {result,conflicts:[...conflicts],details}
+ }
  let clash=null,checking=false,again=false,waiting=false,failed='',observed=signature(data()),timerSync
  const pending=()=>!!localStorage.getItem('pn.pending')||!!anchor()&&signature(data())!==anchor().signature
  function status(){
   if(!token)return onlineMsg||'仅保存在本机 · 扫码同步'
   const last=stamp(anchor()?.synced)
-  const msg=clash?'版本冲突 · 点击核对':!navigator.onLine?(pending()?'离线 · 待同步':'离线 · 本机记录'):
-    failed|| (waiting?'云端有更新 · 结束练习后恢复':checking?'同步中…':pending()?'待同步':last?'已同步':'正在检查云端')
+  const msg=clash?'有差异 · 在记录页核对':!navigator.onLine?(pending()?'离线 · 待同步':'离线 · 本机记录'):
+    failed|| (waiting?'结束练习后同步':checking?'同步中…':pending()?'待同步':last?'已同步':'正在检查云端')
   return msg+(last?(msg==='已同步'?' · ':' · 上次同步 ')+last:'')
  }
  function displaySync(){
@@ -270,13 +359,16 @@ const Library=(()=>{
   const el=$('#pnSync')
   if(el)el.textContent=status()
   const label=$('#pnState')
-  if(label)label.textContent=clash?'版本冲突 · 自动同步已暂停':status()
+  if(label)label.textContent=clash?'请核对记录':status()
   const manual=$('#pnManual')
   if(manual)manual.hidden=!!clash
   const options=$('#pnChoice')
   if(options){
    options.hidden=!clash
-   if(clash)options.innerHTML='<p>两份记录不同，已暂停上传。可以先导出本机记录。</p><p>本机 '+summary(data())+'<br>云端 '+summary(clash.data)+' · '+stamp(clash.changed)+'</p>'+
+   if(clash?.fields)options.innerHTML='<p>'+clash.fields.join('、')+'有不同修改。请选择保留哪边的修改，其他记录会合并。</p>'+
+    clash.details.map(line=>'<p>'+esc(line)+'</p>').join('')+
+    btn('保留本机修改','resolveSync(true)','pnPrimary')+btn('保留云端修改','resolveSync(false)','pnLink')
+   else if(clash)options.innerHTML='<p>两份记录不同，已暂停上传。可以先导出本机记录。</p><p>本机 '+summary(data())+'<br>云端 '+summary(clash.data)+' · '+stamp(clash.changed)+'</p>'+
     btn('使用云端记录','resolveSync(false)','pnPrimary')+btn('保留本机并更新云端','resolveSync(true)','pnLink')
   }
  }
@@ -315,6 +407,7 @@ const Library=(()=>{
   localStorage.setItem('pn.rev',snap.revision)
   clash=null;waiting=false;failed=''
   localStorage.removeItem('pn.review')
+  localStorage.removeItem('pn.sent')
   observed=signature(data())
   if(observed===raw)localStorage.removeItem('pn.pending')
   else localStorage.setItem('pn.pending','1')
@@ -324,11 +417,12 @@ const Library=(()=>{
   try{return await api(path,body?'PUT':'GET',body,false,{signal:controller.signal})}
   finally{clearTimeout(timer)}
  }
- async function sync(force=false,choice=null,initial=null){
+ async function sync(force=false,choice=null,initial=null,retry=true){
   if(!token||!navigator.onLine){displaySync();return}
   if(checking){again=true;return}
   if(clash&&!force&&choice===null)return
   const session=token,expected=clash,version=rev()
+  let recheck=false
   checking=true;failed='';waiting=false
   displaySync()
   try{
@@ -342,43 +436,71 @@ const Library=(()=>{
    }
    const remote=signature(snap.data),base=anchor()
    let old=base?.revision===version?base.signature:null
-   if(!old&&version&&version<snap.revision&&hasData(data())){
-    try{old=signature((await recordApi('records/history/'+version)).data)}
-    catch(e){if(e.status!==404)throw e}
+   async function historical(n){
+    if(n===snap.revision)return remote
+    try{
+     const prior=await recordApi('records/history/'+n)
+     if(prior.revision===n&&valid(prior.data))return signature(prior.data)
+    }catch(e){if(e.status!==404)throw e}
    }
+   if(!old&&version&&version<=snap.revision&&hasData(data()))old=await historical(version)
+   // A successful PUT can lose its reply when the phone goes to sleep.
+   // Rebase on that exact receipt instead of counting those minutes twice.
+   const sent=read('pn.sent',null)
+   if(sent?.revision===version&&sent.raw&&snap.revision>version&&sent.raw===await historical(version+1))old=sent.raw
    if(token!==session||rev()!==version)return
-   const d=data(),raw=signature(d)
+   let d=data(),raw=signature(d)
    if(raw===remote){ack(snap,raw);return}
    const explicit=choice!==null&&expected?.revision===snap.revision&&expected.local===raw
-   if(choice!==null&&!explicit){clash={...snap,local:raw};return}
+   if(!explicit)choice=null
    const review=localStorage.getItem('pn.review')
-   if((!hasData(d)||(!review&&old===raw)||explicit&&choice==='cloud')&&snap.revision){
+   const replace=explicit&&!expected.fields
+   if((!hasData(d)||(!review&&old===raw)||replace&&choice==='cloud')&&snap.revision){
     if(activePractice()||document.hidden){waiting=true;return}
     replaceLocal(snap.data);ack(snap,remote);return
    }
-   if(!explicit&&snap.revision&&(review||remote!==old&&!(version===snap.revision&&!old&&localStorage.getItem('pn.pending')))){
-    clash={...snap,local:raw};return
+   if(!replace&&snap.revision){
+    if(review){clash={...snap,local:raw};return}
+    const {result,conflicts,details}=reconcile(old,d,snap.data,choice)
+    if(conflicts.length&&!explicit){clash={...snap,local:raw,fields:conflicts,details};return}
+    const merged=signature(result)
+    if(merged!==raw){
+     // Never reset live counters, an open quiz or the playing score mid-session.
+     if(activePractice()||document.hidden){waiting=true;clash=null;return}
+     replaceLocal(result)
+     raw=merged;d=result
+    }
+    if(remote===raw){ack(snap,remote);return}
+    if(remote!==old||version!==snap.revision)ack(snap,remote)
    }
    if(!hasData(d))return
    localStorage.setItem('pn.pending','1')
-   const result=await recordApi('records',{revision:snap.revision,data:d,replace:explicit&&choice==='local'})
-   if(session===token&&version===rev())ack(result,raw)
+   const sending=rev()
+   save('pn.sent',{revision:snap.revision,raw})
+   const allowDecrease=choice==='local'&&(replace||expected.fields.includes('练习统计'))
+   const result=await recordApi('records',{revision:snap.revision,data:d,replace:allowDecrease})
+   if(session===token&&sending===rev()){
+    ack(result,raw)
+    if(observed!==raw)again=true
+   }
   }catch(e){
    if(token!==session)return
    if(e.status===401){disconnect();onlineMsg='登录已失效，请重新扫码';account()}
    else if(e.status===409){
-    try{const latest=await recordApi('records');if(token===session)clash={...latest,local:signature(data())}}
-    catch{failed='待同步 · 将自动重试'}
+    if(retry)recheck=true
+    else failed='待同步 · 将自动重试'
    }else failed=e instanceof SyntaxError?'记录格式异常 · 已暂停':e.name==='QuotaExceededError'?'本机空间不足 · 请导出记录':e.status===400?'记录异常 · 请导出备份':e.message==='云端版本回退'?'云端版本回退 · 已暂停':'连接异常 · 待同步'
   }finally{
-   checking=false;displaySync()
+   checking=false
+   if(recheck)return sync(true,null,null,false)
+   displaySync()
    if(again){again=false;later(600)}
   }
  }
  function resolveSync(local){
   if(!clash||checking)return
   if(!navigator.onLine)return note('请联网后再处理')
-  if(confirm(local?'用本机更新云端？云端旧版保留在历史记录中。':'恢复云端版本？本机原记录将留作还原。'))
+  if(confirm(clash.fields?'仅对有差异的项目采用'+(local?'本机':'云端')+'修改并合并其余记录？':local?'用本机更新云端？云端旧版保留在历史记录中。':'恢复云端版本？本机原记录将留作还原。'))
    sync(true,local?'local':'cloud')
  }
  async function historyList(){
@@ -409,7 +531,7 @@ const Library=(()=>{
   if(raw===observed)return
   observed=raw
   localStorage.setItem('pn.pending','1')
-  if(clash)clash.local=raw
+  if(clash&&!localStorage.getItem('pn.review'))clash=null
   displaySync();later()
  }
  window.addEventListener('pn-record',changed)
@@ -951,7 +1073,7 @@ const Library=(()=>{
  else if(token)sync()
  window.addEventListener('pn-screen',()=>{if(waiting||$('#pnSync'))sync()})
  return {open,account,scan,stopScan,album,photo,refresh,detail,renderList,bar,shelf:()=>shelf(),backup,importBackup,upload,sync,resolveSync,historyList,historyFile,remove,source,rename,fav,exportData,
-  title:uid=>esc(read('pn.titles')[uid]||'我的曲目'),status:()=>esc(status()),
+  mergeRecords:true,title:uid=>esc(read('pn.titles')[uid]||'我的曲目'),status:()=>esc(status()),
   logout(){if(confirm('断开后仍保留这台设备上的本地数据。')){disconnect();account()}},
   undoRestore(){if(confirm('还原上次替换前的记录？'))restore(read('pn.previous'))},
   choose,edit,adjust,addNote,delNote,commit,changeBar,undo,hear,cancel(){stop();detail(focus.id)},

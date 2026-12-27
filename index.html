@@ -1470,6 +1470,7 @@ const reader=(()=>{
   visible=false;root.hidden=true;document.body.classList.remove('studying');document.title='练琴'
   if(finished)pos=0
   backToBook()
+  window.dispatchEvent(new Event('pn-screen'))
  }
  function exit(){if(location.hash.startsWith('#practice/'))history.replaceState(null,'','#directory');close()}
  function pulseUI(){
@@ -1637,7 +1638,7 @@ if('serviceWorker' in navigator && window.isSecureContext){
   let untouched=true
   for(const event of ['pointerdown','keydown','touchstart'])document.addEventListener(event,()=>{untouched=false},{once:true,passive:true})
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
-   const stale=typeof Piano==='undefined'||!Piano.recital||typeof PracticeUI==='undefined'||!PracticeUI.fingering
+   const stale=typeof Library==='undefined'||!Library.mergeRecords
    if(stale&&untouched&&!run&&!document.hidden)location.reload()
   },{once:true})
  }
