@@ -568,7 +568,7 @@ const Library=(()=>{
  let timers=[],hand=2,low=0,high=0,speed=80,mode='wait',loop=false,events=[],at=0,held=new Set(),fails=0,total=0,running=false,complete=false
  let paper=null,original=false,linked=false,showKeys=true,clickOn=false,waitTimer,clock=0,position=0,beatIndex=0,stepTimer
  const partAudio=pianoPart(),clicks=new Set()
- let playRun=0,loadingPiano=false
+ let playRun=0,loadingPiano=false,recital
  // The score uses 480 ticks per quarter. Only browser timers take milliseconds.
  const tickSeconds=(ticks,bpm)=>ticks/480*60/bpm
  let pageRequest=0
@@ -576,6 +576,7 @@ const Library=(()=>{
  const songSpeed=()=> 'pn.tempo.'+focus.id
  function stop(){
   playRun++;loadingPiano=false
+  recital?.stop();recital=null
   timers.forEach(clearTimeout);timers=[];running=false
   clearTimeout(stepTimer);clearInterval(waitTimer)
   partAudio.releaseThrough()
@@ -592,9 +593,9 @@ const Library=(()=>{
   }
  }
  function unlock(){try{Piano.unlock()}catch{}}
- function clickBeat(first){
+ function clickBeat(first,when){
   if(!clickOn||!ctx||ctx.state!=='running')return
-  const t=ctx.currentTime,o=ctx.createOscillator(),gain=ctx.createGain(),i=tone.selectedIndex
+  const t=Math.max(ctx.currentTime,when??0),o=ctx.createOscillator(),gain=ctx.createGain(),i=tone.selectedIndex
   o.type=i===1?'triangle':'sine'
   o.frequency.value=[820,600,1350][i]*(accent.checked&&first?1.55:1)
   gain.gain.setValueAtTime(i===2?.10:.20,t);gain.gain.exponentialRampToValueAtTime(.0001,t+[.095,.16,.055][i])
@@ -619,6 +620,7 @@ const Library=(()=>{
    },
    toggle:()=>{
     unlock();clickOn=!clickOn;$('#pnTempo').classList.toggle('ticking',clickOn)
+    if(!clickOn)for(const cancel of clicks)cancel()
     waitClick()
    }
   })
@@ -640,9 +642,10 @@ const Library=(()=>{
      prev.duration[v.n]=Math.max(prev.duration[v.n],tick+v.d-prev.tick)
      continue
     }
-    if(!map.has(v.t))map.set(v.t,{bar:j,t:v.t,tick,duration:{},soft:{}})
+    if(!map.has(v.t))map.set(v.t,{bar:j,t:v.t,tick,duration:{},hands:{},grace:{}})
     const e=map.get(v.t)
-    e.soft[v.n]=hand===2&&v.h===1&&e.soft[v.n]!==false
+    e.hands[v.n]=Math.min(e.hands[v.n]??1,v.h)
+    e.grace[v.n]=!!v.grace
     e.duration[v.n]=Math.max(v.d,e.duration[v.n]||0)
     last.set(id,e)
    }
@@ -791,7 +794,10 @@ const Library=(()=>{
  function advance(){
   at++;held.clear()
   if(at>=events.length){
-   if(loop){at=0;position=0;beatIndex=0}
+   if(loop){
+    at=0;position=running?Math.max(0,position-events.end):0;beatIndex=0
+    recital?.seek(0)
+   }
    else{stop();complete=true;leaveSession()}
   }
   rememberPosition(complete);paint()
@@ -815,24 +821,23 @@ const Library=(()=>{
  }
  // Advance the score and the click from one musical clock, including rests and tempo changes.
  function updateClock(){
-  const now=performance.now()
-  position+=(now-clock)*speed/125;clock=now
+  const now=ctx.currentTime
+  position+=(now-clock)*speed*8;clock=now
  }
  let played=false
  function step(){
   if(!running)return
   updateClock()
-  partAudio.releaseThrough(position)
+  recital?.pump(position/480,speed,clock)
   const ev=events[at]
   if(!played&&position>=ev.tick){
-   if(mode==='demo')for(const n of ev.ns){
-    const end=ev.tick+ev.duration[n]
-    if(end>position)partAudio.play(n,tickSeconds(end-position,speed),end,ev.soft[n])
-   }
-   if(mode==='demo')Piano.prepare(upcoming(at+1)).catch(()=>{})
    played=true
   }
-  while(events.beats[beatIndex]?.tick<=position)clickBeat(events.beats[beatIndex++].first)
+  while(events.beats[beatIndex]?.tick<=position+speed*8*.05){
+   const mark=events.beats[beatIndex++]
+   const delta=tickSeconds(mark.tick-position,speed)
+   if(delta>-.04)clickBeat(mark.first,clock+delta)
+  }
   const end=events[at+1]?.tick??events.end
   if(position>=end){
    if(mode==='tempo'){rememberPosition();for(const n of ev.ns)if(!held.has(n))grade(false)}
@@ -841,8 +846,9 @@ const Library=(()=>{
   }
   stepTimer=setTimeout(step,played?10:1)
  }
- function upcoming(i){
-  return events.slice(i,i+3).flatMap(e=>e.ns.map(n=>[n,e.soft[n]]))
+ function performanceScore(){
+  return events.map(e=>({beat:e.tick/480,local:e.t/480,bar:e.bar,
+   notes:e.ns.map(n=>({n,h:e.hands[n],len:e.duration[n]/480,grace:e.grace[n]}))}))
  }
  async function toggle(){
   if(complete){reset();if(mode==='wait')return}
@@ -853,15 +859,20 @@ const Library=(()=>{
   if(mode==='demo'){
    const runId=++playRun
    running=loadingPiano=true;paint()
-   try{await Piano.prepare(upcoming(at))}
+   try{
+    recital=Piano.recital(performanceScore(),hand===2,events.end/480)
+    await recital.ready(at)
+   }
    catch{if(runId===playRun){stop();paint();Piano.failed()}return}
    if(runId!==playRun)return
    loadingPiano=false
   }
-  running=true;clock=performance.now();position=at?events[at].tick:0;played=false
+  running=true;clock=ctx.currentTime;position=at?events[at].tick:0;played=false
   beatIndex=events.beats.findIndex(x=>x.tick>=position)
   if(beatIndex<0)beatIndex=events.beats.length
-  paint(-1,true);step()
+  paint(-1,true)
+  clock=ctx.currentTime+(mode==='demo'?.025:0)
+  step()
  }
  function reset(){
   stop();complete=false;at=fails=total=0;held.clear();leaveSession();begin('lib:'+focus.id)

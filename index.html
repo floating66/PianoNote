@@ -51,9 +51,24 @@ function playClick(osc,gain,when,clicks){
  osc.onended=end
  osc.connect(gain).connect(ctx.destination);osc.start(when);osc.stop(when+.18)
 }
-function tick(){let t=ctx.currentTime;if(next<t)next=t;if(next-t>.035)return;
-let k=beat++%parseInt(meter.value),o=ctx.createOscillator(),g=ctx.createGain(),i=tone.selectedIndex;
-o.frequency.value=[820,600,1350][i]*(accent.checked&&!k?1.55:1);o.type=i===1?'triangle':'sine';g.gain.setValueAtTime(i===2?.14:.35,next);g.gain.exponentialRampToValueAtTime(.0001,next+[.095,.16,.055][i]);playClick(o,g,next,metronomeClicks);setTimeout(()=>{if(run)light(k)},1000*(next-t));next+=60/b}
+let studyPulse
+function tick(){
+ if(studyPulse)return
+ const t=ctx.currentTime
+ if(next<t)next=t
+ if(next-t>.035)return
+ metronomeBeat(beat++%parseInt(meter.value),next)
+ next+=60/b
+}
+function metronomeBeat(k,when){
+ const o=ctx.createOscillator(),g=ctx.createGain(),i=tone.selectedIndex
+ o.frequency.value=[820,600,1350][i]*(accent.checked&&!k?1.55:1)
+ o.type=i===1?'triangle':'sine'
+ g.gain.setValueAtTime(i===2?.14:.35,when)
+ g.gain.exponentialRampToValueAtTime(.0001,when+[.095,.16,.055][i])
+ playClick(o,g,when,metronomeClicks)
+ setTimeout(()=>{if(run)light(k)},1000*(when-ctx.currentTime))
+}
 function update(){icon.setAttribute('d',run?'M7 4h6v24H7zM19 4h6v24h-6z':'M7 5Q7 2 10 4L28 15Q30 16 28 18L10 29Q7 31 7 28Z');play.setAttribute('aria-label',run?'暂停':'开始')}
 set(b);light(0);update()
 </script>
@@ -1302,35 +1317,42 @@ const reader=(()=>{
  const start=find('#studyStart'),repeat=find('#studyLoop'),rowSetting=find('#studyRows')
  let transport='wait',looping=false,playing=false,task,offset,last
  const partAudio=pianoPart()
- let studyRun=0,loadingPiano=false
+ let studyRun=0,loadingPiano=false,recital
  function pauseStudy(){
   studyRun++;loadingPiano=false
+  studyPulse=null
+  recital?.stop();recital=null
   clearTimeout(task);partAudio.releaseThrough();playing=false
   if(transport!=='wait'&&run)togglePlay()
  }
- function studyVoice(){
-  if(transport==='tempo')return
-  for(const n of nowNotes())partAudio.play(n.n,n.len*60/b,n.t+n.len,part===2&&n.h===1)
-  if(playing)Piano.prepare(upcoming(at+1)).catch(()=>{})
+ function performanceScore(){
+  const notes=new Map(times.map(t=>[t,[]]))
+  for(const [h,track] of tracks.entries())if(use(h)){
+   for(const v of track)notes.get(v.t).push({n:v.n,h,len:v.len})
+  }
+  return times.map(t=>({beat:t,local:t%beats,bar:Math.floor(t/beats),notes:notes.get(t)}))
  }
- function upcoming(i){
-  const next=times.slice(i,i+3)
-  return tracks.flatMap((tr,h)=>use(h)?tr.filter(n=>next.includes(n.t)).map(n=>[n.n,part===2&&h===1]):[])
+ function studyClock(){
+  const now=ctx.currentTime
+  offset+=(now-last)*b/60;last=now
  }
  function stepStudy(){
   if(!playing)return
-  const now=performance.now()
-  offset+=(now-last)*b/60000;last=now
-  partAudio.releaseThrough(offset)
+  studyClock()
+  recital?.pump(offset,b,last)
+  if(studyPulse.beat<measureCount*beats&&studyPulse.beat<=offset+.05*b/60){
+   const t=last+(studyPulse.beat-offset)*60/b
+   if(run&&t>last-.04)metronomeBeat(studyPulse.beat%beats,Math.max(t,last))
+   studyPulse.beat++
+  }
   if(offset>=(times[at+1]??measureCount*beats)){
    if(transport==='tempo')for(const n of remaining()){tries++;logAnswer(false)}
    at++;ok.clear();miss=bad=-1
    if(at===times.length){
-    if(looping){at=0;offset=0;beat=0}
+    if(looping){at=0;offset-=measureCount*beats;studyPulse.beat=0;recital?.seek(0);recital?.pump(offset,b,last)}
     else{pauseStudy();finished=true;leaveSession()}
    }
    pos=finished?0:at
-   if(!finished)studyVoice()
    paint();follow()
   }
   if(playing)task=setTimeout(stepStudy,14)
@@ -1339,18 +1361,26 @@ const reader=(()=>{
   if(finished)restart()
   if(playing){pauseStudy();paint();return}
   partAudio.releaseThrough()
-  if(transport==='wait'){studyVoice();return}
+  if(transport==='wait'){
+   for(const n of nowNotes())partAudio.play(n.n,n.len*60/b,n.t+n.len,part===2&&n.h===1)
+   return
+  }
+  Piano.unlock()
   if(transport==='demo'){
    const token=++studyRun
    playing=loadingPiano=true;paint()
-   try{await Piano.prepare(upcoming(at))}
+   try{
+    recital=Piano.recital(performanceScore(),part===2,measureCount*beats)
+    await recital.ready(at)
+   }
    catch{if(token===studyRun){pauseStudy();paint();Piano.failed()}return}
    if(token!==studyRun)return
    loadingPiano=false
   }
-  if(run){togglePlay();togglePlay()}
-  offset=time();last=performance.now();playing=true
-  studyVoice();paint();stepStudy()
+  offset=time();studyPulse={beat:Math.ceil(offset)}
+  for(const cancel of metronomeClicks)cancel()
+  last=ctx.currentTime+((run||recital) ? .025 : 0);playing=true
+  stepStudy();paint()
  }
  repeat.onclick=()=>{looping=!looping;repeat.setAttribute('aria-pressed',String(looping))}
  all('[data-study]').forEach(el=>el.onclick=()=>{
@@ -1424,7 +1454,11 @@ const reader=(()=>{
  }
  new MutationObserver(()=>{if(visible)pulseUI()}).observe(dots,{childList:true})
  function pulse(){if(finished)return;togglePlay();pulseUI()}
- function speed(d){set(b+d);tempoBox.dataset.speed=b;tempoBox.innerHTML=b+' <small>BPM</small>';if(run)next=Math.min(next,ctx.currentTime+60/b)}
+ function speed(d){
+  if(playing&&!loadingPiano)studyClock()
+  set(b+d);tempoBox.dataset.speed=b;tempoBox.innerHTML=b+' <small>BPM</small>'
+  if(run)next=Math.min(next,ctx.currentTime+60/b)
+ }
  tempoBox.onclick=()=>PracticeUI.tempo(tempoBox,{get:()=>b,set:v=>speed(v-b),enabled:()=>run,toggle:pulse})
  function change(h){
   if(part===h)return
@@ -1568,6 +1602,15 @@ openLink()
 var offlineState='正在准备离线资源'
 function updateBadge(){const el=document.getElementById('offlineBadge');if(el)el.textContent=offlineState}
 if('serviceWorker' in navigator && window.isSecureContext){
+ // A previous worker can serve v1 scripts alongside fresh network HTML.
+ // Adopt the new bundle on idle launch, never interrupt a user interaction.
+ if(navigator.serviceWorker.controller&&(typeof Piano==='undefined'||!Piano.recital)){
+  let untouched=true
+  for(const event of ['pointerdown','keydown','touchstart'])document.addEventListener(event,()=>{untouched=false},{once:true,passive:true})
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+   if(untouched&&!run&&!document.hidden)location.reload()
+  },{once:true})
+ }
  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(async reg=>{
   await navigator.serviceWorker.ready;offlineState='已可离线练习';updateBadge()
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)reg.update().catch(()=>{})})
