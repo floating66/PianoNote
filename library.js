@@ -544,7 +544,7 @@ const Library=(()=>{
   '<div id="pnEditor"></div><label class="pnCheck"><input id="pnReviewed" type="checkbox" '+(focus.data.checked?'checked':'')+'> 已核对这首曲子的识别结果</label>')
   changeBar(i)
  }
- function changeBar(i){barNo=Math.max(0,Math.min(focus.data.bars.length-1,i));selected=0;editor();preview(section().page)}
+ function changeBar(i){stop();barNo=Math.max(0,Math.min(focus.data.bars.length-1,i));selected=0;editor();preview(section().page)}
  function editor(){
   const b=section(),v=b.notes[selected]
   $('#pnEditor').innerHTML='<div class="pnSpread">'+btn('‹ 上一节','changeBar('+(barNo-1)+')')+'<select aria-label="选择小节" onchange="Library.changeBar(+this.value)">'+focus.data.bars.map((bar,i)=>'<option value="'+i+'" '+(i===barNo?'selected':'')+'>第 '+(i+1)+' 小节 · P'+bar.page+'</option>').join('')+'</select>'+btn('下一节 ›','changeBar('+(barNo+1)+')')+'</div>'+
@@ -555,8 +555,8 @@ const Library=(()=>{
   const c=$('#pnEditor .current');if(c)c.parentNode.scrollLeft=c.offsetLeft-c.parentNode.offsetLeft-70
   const node=$('[data-edit="'+selected+'"]');if(node)node.closest('.pnSheet').scrollLeft=node.transform.baseVal[0].matrix.e-165
  }
- function choose(i){selected=i;soundNote(section().notes[i].n);editor()}
- function stash(){editHistory.push([barNo,selected,JSON.stringify(section())]);if(editHistory.length>80)editHistory.shift()}
+ function choose(i){stop();selected=i;partAudio.play(section().notes[i].n);editor()}
+ function stash(){stop();editHistory.push([barNo,selected,JSON.stringify(section())]);if(editHistory.length>80)editHistory.shift()}
  function undo(){if(!editHistory.length)return;const [n,i,b]=editHistory.pop();focus.data.bars[n]=JSON.parse(b);changeBar(n);selected=i;editor()}
  function adjust(k,x){if(!Number.isFinite(+x)||x<0||x>100000||(k==='d'&&!x))return editor();stash();const v=section().notes[selected];v[k]=x;choose(selected)}
  function addNote(){stash();const b=section();selected=b.notes.push({...b.notes[selected]||{n:60,h:0,t:0,d:480},tie:false})-1;editor()}
@@ -567,25 +567,25 @@ const Library=(()=>{
   try{focus=await persist(focus);detail(focus.id)}catch(e){note(e.message)}
  }
  let timers=[],hand=2,low=0,high=0,speed=80,mode='wait',loop=false,events=[],at=0,held=new Set(),fails=0,total=0,running=false,complete=false
- let paper=null,original=false,linked=false,showKeys=true,clickOn=false,waitTimer,clock=0,position=0,beatIndex=0,stepTimer,voices=new Set()
+ let paper=null,original=false,linked=false,showKeys=true,clickOn=false,waitTimer,clock=0,position=0,beatIndex=0,stepTimer
+ const partAudio=pianoPart(),clicks=new Set()
+ // The score uses 480 ticks per quarter. Only browser timers take milliseconds.
+ const tickSeconds=(ticks,bpm)=>ticks/480*60/bpm
  let pageRequest=0
  const root=document.createElement('div');root.id='pnStage';root.className='pn';document.body.appendChild(root);root.hidden=true
  const songSpeed=()=> 'pn.tempo.'+focus.id
- function silence(){
-  clearTimeout(stepTimer);clearInterval(waitTimer)
-  for(const release of voices)release()
-  voices.clear()
- }
  function stop(){
-  timers.forEach(clearTimeout);timers=[];running=false;silence()
- }
- function sound(n,d){
-  const release=soundNote(n,d*125/speed)
-  if(release){voices.add(release);setTimeout(()=>voices.delete(release),d*125/speed+400)}
+  timers.forEach(clearTimeout);timers=[];running=false
+  clearTimeout(stepTimer);clearInterval(waitTimer)
+  partAudio.releaseThrough()
+  for(const cancel of clicks)cancel()
  }
  function hear(){
   stop();unlock()
-  for(const v of section().notes)if(!v.tie)timers.push(setTimeout(()=>soundNote(v.n,v.d*125/focus.data.tempo),v.t*125/focus.data.tempo))
+  const bpm=focus.data.tempo
+  for(const v of section().notes)if(!v.tie){
+   timers.push(setTimeout(()=>partAudio.play(v.n,tickSeconds(v.d,bpm)),tickSeconds(v.t,bpm)*1000))
+  }
  }
  function unlock(){try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch{}}
  function clickBeat(first){
@@ -594,7 +594,7 @@ const Library=(()=>{
   o.type=i===1?'triangle':'sine'
   o.frequency.value=[820,600,1350][i]*(accent.checked&&first?1.55:1)
   gain.gain.setValueAtTime(i===2?.10:.20,t);gain.gain.exponentialRampToValueAtTime(.0001,t+[.095,.16,.055][i])
-  o.connect(gain).connect(ctx.destination);o.start(t);o.stop(t+.18)
+  playClick(o,gain,t,clicks)
  }
  function waitClick(){
   clearInterval(waitTimer)
@@ -632,7 +632,7 @@ const Library=(()=>{
    for(const v of b.notes){
     if(hand!==2&&hand!==v.h)continue
     const id=v.h+':'+v.n,prev=last.get(id),tick=base+v.t
-    if(v.tie&&prev){
+    if(v.tie&&prev&&prev.tick+prev.duration[v.n]===tick){
      prev.duration[v.n]=Math.max(prev.duration[v.n],tick+v.d-prev.tick)
      continue
     }
@@ -797,7 +797,10 @@ const Library=(()=>{
  }
  function hit(n){
   if(complete||mode==='demo')return
-  soundNote(n)
+  checkKey(n)
+  partAudio.play(n)
+ }
+ function checkKey(n){
   if(mode==='tempo'&&(!running||!played)||held.has(n))return
   const correct=events[at].ns.includes(n)
   rememberPosition();grade(correct)
@@ -814,9 +817,13 @@ const Library=(()=>{
  function step(){
   if(!running)return
   updateClock()
+  partAudio.releaseThrough(position)
   const ev=events[at]
   if(!played&&position>=ev.tick){
-   if(mode==='demo')for(const n of ev.ns)sound(n,ev.duration[n])
+   if(mode==='demo')for(const n of ev.ns){
+    const end=ev.tick+ev.duration[n]
+    if(end>position)partAudio.play(n,tickSeconds(end-position,speed),end)
+   }
    played=true
   }
   while(events.beats[beatIndex]?.tick<=position)clickBeat(events.beats[beatIndex++].first)
@@ -832,7 +839,8 @@ const Library=(()=>{
   if(complete){reset();if(mode==='wait')return}
   if(running){stop();paint();return}
   unlock()
-  if(mode==='wait'){events[at].ns.forEach(n=>soundNote(n));return}
+  partAudio.releaseThrough()
+  if(mode==='wait'){events[at].ns.forEach(n=>partAudio.play(n));return}
   running=true;clock=performance.now();position=at?events[at].tick:0;played=false
   beatIndex=events.beats.findIndex(x=>x.tick>=position)
   if(beatIndex<0)beatIndex=events.beats.length
@@ -883,9 +891,11 @@ const Library=(()=>{
   if(paper&&paper.wide!==(width>=620||width>=480&&innerHeight<530))destroyPaper()
   paint(-1,true)
  }).observe(root)
- document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){stop();if(!root.hidden){clickOn=false;$('#pnTempo').classList.remove('ticking');PracticeUI.close();paint()}}
- })
+ function hidePlayer(){
+  stop();if(!root.hidden){clickOn=false;$('#pnTempo').classList.remove('ticking');PracticeUI.close();paint()}
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)hidePlayer()})
+ window.addEventListener('pagehide',hidePlayer)
 
  const code=location.hash.match(/^#connect=([a-zA-Z0-9_-]{43})$/)?.[1]
  if(code){

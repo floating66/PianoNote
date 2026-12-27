@@ -42,9 +42,17 @@ dial.onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();set(b+(/Righ
 tap.onclick=()=>{let t=performance.now();if(t-taps.at(-1)>2200)taps=[];taps.push(t);taps=taps.slice(-5);if(taps.length>1)set(60000*(taps.length-1)/(t-taps[0]));tapText.textContent='继续轻点';clearTimeout(tap.t);tap.t=setTimeout(()=>tapText.textContent='轻点测速',2200)};
 function light(k){dots.innerHTML=Array.from({length:parseInt(meter.value)},(_,i)=>'<i class="'+(i===k?'on':'')+'"></i>').join('')}
 meter.onchange=()=>{beat=0;light(0)};
+const metronomeClicks=new Set()
+function playClick(osc,gain,when,clicks){
+ const end=()=>{osc.disconnect();gain.disconnect();clicks.delete(cancel)}
+ const cancel=()=>{osc.stop();end()}
+ clicks.add(cancel)
+ osc.onended=end
+ osc.connect(gain).connect(ctx.destination);osc.start(when);osc.stop(when+.18)
+}
 function tick(){let t=ctx.currentTime;if(next<t)next=t;if(next-t>.035)return;
 let k=beat++%parseInt(meter.value),o=ctx.createOscillator(),g=ctx.createGain(),i=tone.selectedIndex;
-o.frequency.value=[820,600,1350][i]*(accent.checked&&!k?1.55:1);o.type=i===1?'triangle':'sine';g.gain.setValueAtTime(i===2?.14:.35,next);g.gain.exponentialRampToValueAtTime(.0001,next+[.095,.16,.055][i]);o.connect(g).connect(ctx.destination);o.start(next);o.stop(next+.18);setTimeout(()=>{if(run)light(k)},1000*(next-t));next+=60/b}
+o.frequency.value=[820,600,1350][i]*(accent.checked&&!k?1.55:1);o.type=i===1?'triangle':'sine';g.gain.setValueAtTime(i===2?.14:.35,next);g.gain.exponentialRampToValueAtTime(.0001,next+[.095,.16,.055][i]);playClick(o,g,next,metronomeClicks);setTimeout(()=>{if(run)light(k)},1000*(next-t));next+=60/b}
 function update(){icon.setAttribute('d',run?'M7 4h6v24H7zM19 4h6v24h-6z':'M7 5Q7 2 10 4L28 15Q30 16 28 18L10 29Q7 31 7 28Z');play.setAttribute('aria-label',run?'暂停':'开始')}
 set(b);light(0);update()
 </script>
@@ -252,7 +260,7 @@ function nameOf(n){
 
 // Local, touch-activated piano voice. The upper partials fade before the strings.
 let pianoBus, waves
-function soundNote(n,seconds){
+function soundNote(n,seconds,onEnd){
  if(!Number.isFinite(n)||n<21||n>108)return
  try{
   const Audio=window.AudioContext||window.webkitAudioContext
@@ -268,8 +276,10 @@ function soundNote(n,seconds){
   }
   const f=440*2**((n-69)/12),t=ctx.currentTime
   const baseDecay=Math.max(.55,1.65-(n-50)*.021)
-  const decay=seconds?Math.max(.095,Math.min(15,seconds+.055)):baseDecay
+  const decay=seconds?Math.max(.045,Math.min(15,seconds)):baseDecay
   const output=ctx.createGain();output.connect(pianoBus)
+  const sources=new Set()
+  let released=false
   function voice(wave,hz,level,duration){
    const osc=ctx.createOscillator(),amp=ctx.createGain()
    osc.setPeriodicWave(wave);osc.frequency.value=hz
@@ -279,13 +289,42 @@ function soundNote(n,seconds){
    if(seconds&&duration>.22)amp.gain.exponentialRampToValueAtTime(level*.09,t+duration-.075)
    amp.gain.exponentialRampToValueAtTime(.0001,t+duration)
    osc.connect(amp).connect(output)
+   sources.add(osc)
+   osc.onended=()=>{
+    osc.disconnect();amp.disconnect();sources.delete(osc)
+    if(!sources.size){output.disconnect();onEnd?.()}
+   }
    osc.start(t);osc.stop(t+duration+.01)
   }
   voice(waves[0],f,.32,decay)
   voice(waves[0],f*1.0008,.09,decay*.8)
   if(f<2400)voice(waves[1],f*1.001,.12,Math.min(baseDecay,decay)*.28)
-  return ()=>{output.gain.setTargetAtTime(.00001,ctx.currentTime,.008)}
+  return ()=>{
+   if(released||!sources.size)return
+   released=true
+   const audio=output.context,now=audio.currentTime
+   // Fade to exact silence before stopping. A suspended clock cannot finish a fade.
+   if(audio.state!=='running')output.disconnect()
+   output.gain.setValueAtTime(1,now)
+   output.gain.linearRampToValueAtTime(0,now+.008)
+   for(const osc of sources)osc.stop(now+.009)
+  }
  }catch(e){console.warn('暂时无法播放琴音',e)}
+}
+// One piano key can be struck again, while other keys can sustain independently.
+function pianoPart(){
+ const keys=new Map()
+ function play(n,seconds,until=Infinity){
+  keys.get(n)?.stop()
+  const stop=soundNote(n,seconds,()=>{
+   if(keys.get(n)?.stop===stop)keys.delete(n)
+  })
+  if(stop)keys.set(n,{stop,until})
+ }
+ function releaseThrough(position=Infinity){
+  for(const [n,key] of keys)if(key.until<=position){key.stop();keys.delete(n)}
+ }
+ return {play,releaseThrough}
 }
 function staff(ns,active=-1){
 let s='<svg viewBox="0 -35 320 189">'+[50,62,74,86,98].map(y=>`<path d="M0 ${y}H320" stroke="#a1a6ae"/>`).join('')+'<text x="3" y="98" font-size="64" font-family="Segoe UI Symbol,serif">𝄞</text>'
@@ -865,7 +904,7 @@ function togglePlay(){
  else{if(limitMs()&&elapsedMs>=limitMs())elapsedMs=0;startMs=now;run=true}
  update();displayTime();clearInterval(timer);beat=0
  tabs.querySelector('button')?.classList.toggle('playing',run)
- if(!run)return light(0)
+ if(!run){for(const cancel of metronomeClicks)cancel();return light(0)}
  ctx??=new AudioContext();ctx.resume();next=ctx.currentTime+.025;tick();timer=setInterval(tick,15)
 }
 play.onclick=togglePlay
@@ -1328,19 +1367,20 @@ const reader=(()=>{
  let tracks,beats,measureCount,scoreId,part=2,times=[],at=0,ok=new Set(),bad=-1,miss=-1,tries=0,hits=0,finished=false,visible=false,prev,sysWidth=0,restoreScroll=false
  const hideButton=find('#keysToggle')
  const start=find('#studyStart'),repeat=find('#studyLoop'),rowSetting=find('#studyRows')
- let transport='wait',looping=false,playing=false,task,offset,last,release=[]
- function unsound(){release.forEach(stop=>stop?.());release=[]}
+ let transport='wait',looping=false,playing=false,task,offset,last
+ const partAudio=pianoPart()
  function pauseStudy(){
-  clearTimeout(task);unsound();playing=false
+  clearTimeout(task);partAudio.releaseThrough();playing=false
   if(transport!=='wait'&&run)togglePlay()
  }
  function studyVoice(){
-  if(transport!=='tempo')release=nowNotes().map(n=>soundNote(n.n,n.len*60/b))
+  if(transport!=='tempo')for(const n of nowNotes())partAudio.play(n.n,n.len*60/b,n.t+n.len)
  }
  function stepStudy(){
   if(!playing)return
   const now=performance.now()
   offset+=(now-last)*b/60000;last=now
+  partAudio.releaseThrough(offset)
   if(offset>=(times[at+1]??measureCount*beats)){
    if(transport==='tempo')for(const n of remaining()){tries++;logAnswer(false)}
    at++;ok.clear();miss=bad=-1
@@ -1357,7 +1397,8 @@ const reader=(()=>{
  start.onclick=()=>{
   if(finished)restart()
   if(playing){pauseStudy();paint();return}
-  if(transport==='wait'){unsound();studyVoice();return}
+  partAudio.releaseThrough()
+  if(transport==='wait'){studyVoice();return}
   if(run){togglePlay();togglePlay()}
   offset=time();last=performance.now();playing=true
   studyVoice();paint();stepStudy()
@@ -1370,7 +1411,9 @@ const reader=(()=>{
   else resetStep()
  })
  rowSetting.onchange=()=>{draw();paint();follow(false)}
- document.addEventListener('visibilitychange',()=>{if(document.hidden&&visible){pauseStudy();if(run)togglePlay();paint()}})
+ function hideStudy(){if(visible){pauseStudy();if(run)togglePlay();paint()}}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)hideStudy()})
+ window.addEventListener('pagehide',hideStudy)
 
  function keyboard(show){
   find('.dock').classList.toggle('minimal',!show)
@@ -1530,7 +1573,7 @@ const reader=(()=>{
  }
  function hit(n){
   if(!visible||finished||transport==='demo')return
-  soundNote(n)
+  partAudio.play(n)
   if(transport==='tempo'&&!playing)return
   let todo=remaining(),matched=todo.find(a=>a.n===n)
   if(nowNotes().some(a=>a.n===n&&ok.has(a.h)))return
