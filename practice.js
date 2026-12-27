@@ -77,7 +77,7 @@ const PracticeUI=(()=>{
  const mapped=b=>b.box?.length===4&&b.box.every(Number.isFinite)&&b.box[2]>b.box[0]&&b.box[3]>b.box[1]
  // The PDF image and the note anchors use the same normalized page coordinates.
  // Split only at engraved bar lines. The original ink never moves relative to the cursor.
- function paper(panel,bars,lo,hi,fetchPage,onSeek){
+ function paper(panel,bars,lo,hi,fetchPage,onSeek,fingers){
   const rows=[],lines=new Map(),files=new Map(),urls=new Map()
   let closed=false,active=null,observer
   for(const [i,b] of bars.entries()){
@@ -148,16 +148,26 @@ const PracticeUI=(()=>{
      return ((point??(b.box[0]+(.1+.8*t/b.len)*(b.box[2]-b.box[0])))-left)/w
     }
     for(const n of slice)lines.set(n,{el,fraction,top:Math.max(0,(row.t-top+.01)/h),bottom:Math.max(0,(bottom-row.bt+.01)/h)})
-    el.onclick=e=>{
-     const rect=el.getBoundingClientRect(),x=(e.clientX-rect.left)/rect.width
+    el.fingerAt=clientX=>{
+     const rect=el.getBoundingClientRect(),x=(clientX-rect.left)/rect.width
      let chosen=null,distance=Infinity
      for(const n of slice)for(const v of bars[n].notes){
       const d=Math.abs(x-fraction(bars[n],v.t))
       if(d<distance){distance=d;chosen=[n,v.t]}
      }
-     if(chosen)onSeek(...chosen)
+     return chosen
     }
-    sheet.appendChild(el)
+    el.onclick=e=>{const pos=el.fingerAt(e.clientX);if(pos)onSeek(...pos)}
+    const wrap=document.createElement('div')
+    wrap.className='fpRow';wrap.style.width=el.style.width;el.style.width='100%'
+    wrap.append(el)
+    fingers?.rails(wrap,slice,fraction)
+    if(wide&&innerHeight<530){
+     const margins=[...wrap.querySelectorAll('.fpRail')].reduce((n,r)=>n+parseFloat(r.style.height),0)
+     const max=(panel.clientHeight-margins-10)*w/(h*1.4142)
+     if(margins)wrap.style.maxWidth=Math.max(panel.clientWidth*.66,max)+'px'
+    }
+    sheet.appendChild(wrap)
     if(observer)observer.observe(el);else assign(el)
    }
   }
@@ -172,7 +182,7 @@ const PracticeUI=(()=>{
     cursor.style.top=line.top*100+'%';cursor.style.bottom=line.bottom*100+'%'
     if(active!==el||force){
      assign(el);el.appendChild(cursor);active=el
-     const area=panel.getBoundingClientRect(),r=el.getBoundingClientRect()
+     const area=panel.getBoundingClientRect(),r=el.parentElement.getBoundingClientRect()
      if(r.top<area.top||r.bottom>area.bottom||force)
       panel.scrollTop+=r.top-area.top-Math.max(0,Math.min(22,(area.height-r.height)/2))
     }
@@ -184,5 +194,5 @@ const PracticeUI=(()=>{
    }
   }
  }
- return {icon,tempo,close:()=>dismiss(),paper,mapped}
+ return {icon,tempo,close:()=>dismiss(),paper,mapped,fingering:true}
 })()

@@ -232,3 +232,59 @@ body.studying #studio .progressTrack span{background:#ff731d}
  .pnControls{padding-block:1px}
  .pnManuscript{padding:2px 4px}
 }
+
+/* Fingering annotations share the score scale. PDF ink stays untouched. */
+#studio .studyTray,#pnStage .pnControls{gap:clamp(4px,1.6vw,12px)}
+#studio .studyTray .fpChoice,#pnStage .pnControls .fpChoice{
+ height:36px;display:inline-flex;align-items:center;justify-content:center;gap:5px;
+ border:0;background:transparent;padding:0 3px;line-height:1;
+ font-size:14px;font-weight:550;white-space:nowrap;color:#bc480b;cursor:pointer
+}
+#studio .fpChoice:after,#pnStage .fpChoice:after{content:'';border-right:1.5px solid;border-bottom:1.5px solid;width:5px;height:5px;transform:translateY(-2px) rotate(45deg)}
+#studio .studyTray .fpChoice[data-mode=off],#pnStage .pnControls .fpChoice[data-mode=off]{color:#74747d}
+#studio #systems,#pnMusic .pnSheet,.fpRow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.fpRow{margin:0 auto 14px}
+.fpRow .pnSystem{margin:0;background:var(--warm);isolation:isolate}
+#fpExcerpt{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#fpSingle{color:#bb4809}
+#fpSingle:after{content:"⌄";margin-left:4px}
+.fpRail{position:relative;width:100%;min-height:14px}
+#pnStage .fpRail button{position:absolute;transform:translateX(-50%);padding:0;width:13px;background:none;color:#594428;border:none;cursor:pointer}
+.fpRail b{display:block;font:600 13px/14px -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+.fpMark{cursor:pointer}
+.fpMark text{fill:#594428;font:600 15px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;text-anchor:middle;dominant-baseline:central}
+.fpMark text.fpMine,.fpRail b.fpMine{fill:#0769cf;color:#0769cf}
+dialog.fpDialog{
+ position:fixed;box-sizing:border-box;inset:auto 0 0;margin:0 auto;padding:16px 18px max(20px,env(safe-area-inset-bottom));
+ width:min(100%,454px);max-width:none;max-height:86dvh;overflow:auto;
+ border:none;border-radius:24px 24px 0 0;background:#fff;color:#1c1c20;
+ box-shadow:0 -8px 42px #19191c10;font:15px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif
+}
+.fpDialog::backdrop{background:#14161d4d}
+.fpDialog header,.fpCaption{display:flex;align-items:center;justify-content:space-between}
+.fpDialog header{font-size:18px}
+.fpDialog header strong,.fpDialog .fpEdit strong{font:inherit;font-weight:600;letter-spacing:normal;padding:0}
+.fpDialog small{letter-spacing:normal}
+.fpDialog button{font:inherit;line-height:1.2;color:inherit;background:transparent;border:0;cursor:pointer;min-width:0;padding:0;height:36px;border-radius:10px;touch-action:manipulation}
+.fpDialog header button{color:#bd4604;font-size:16px;font-weight:600;padding-left:14px}
+.fpModes{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;border-radius:14px;background:#f1f1f4;padding:3px;margin:12px 0 16px;font-size:14px}
+.fpModes button[aria-pressed=true]{background:#fff;color:#bc480b;font-weight:600;box-shadow:0 1px 5px #0001}
+.fpCaption{font-weight:550;margin:6px 0}
+.fpDialog small,.fpDialog footer{font-size:12px;color:#74747d;font-weight:400}
+.fpDialog footer{margin-top:12px;text-align:center}
+.fpEdit{display:grid;align-items:center;grid-template-columns:1.75fr repeat(5,1fr) 1.23fr;gap:4px;padding:6px 0}
+.fpDialog .fpEdit strong{font-size:13px;font-weight:500;white-space:nowrap}
+.fpEdit button{font-size:16px;font-weight:550;background:#f3f3f6}
+.fpEdit button[aria-pressed=true]{background:#ffe9d9;color:#b23c00}
+.fpEdit button.fpManual[aria-pressed=true]{background:#087afa;color:white}
+.fpEdit button.fpAuto{font-size:13px;color:#0869cf;background:transparent}
+.fpEdit button:disabled{opacity:1;color:#77777e}
+@media(min-width:600px),(max-height:500px){dialog.fpDialog{inset:0;margin:auto;border-radius:22px;max-height:92dvh}}
+@media(max-width:379px){
+ #studio .studyTray .fpChoice,#pnStage .pnControls .fpChoice{font-size:12px;gap:3px;padding:0}
+ #studio .studyTray select,#pnStage .pnControls select{font-size:12px;padding:0}
+ #studio .studyTray,#pnStage .pnControls{gap:5px}
+ #pnStage #pnTempo small{display:none}
+ #pnStage #pnStart,#studio #studyStart{padding-inline:4px;min-width:46px;font-size:14px}
+ #studio .studyTray .speeds{gap:0}
+}

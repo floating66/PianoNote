@@ -266,6 +266,7 @@ const Library=(()=>{
   return msg+(last?(msg==='已同步'?' · ':' · 上次同步 ')+last:'')
  }
  function displaySync(){
+  window.dispatchEvent(new Event('pn-finger-sync'))
   const el=$('#pnSync')
   if(el)el.textContent=status()
   const label=$('#pnState')
@@ -482,7 +483,8 @@ const Library=(()=>{
   const sig=Math.min(7,Math.abs(b.key||0)),left=76+sig*7
   const W=Math.max(310,beats.length*34+left), x=t=>left+(beats.indexOf(t)+.2)*(W-left-8)/Math.max(1,beats.length)
   const changed=new Map()
-  let g='<svg class="pnStaff" viewBox="0 0 '+W+' 211" style="min-width:'+W+'px" xmlns="http://www.w3.org/2000/svg">'
+  const extra=editing?0:(fingers?.depth(j,0)||0)*15,lower=editing?0:(fingers?.depth(j,1)||0)*15
+  let g='<svg class="pnStaff" viewBox="0 '+(-extra)+' '+W+' '+(211+extra+lower)+'" style="min-width:'+W+'px" xmlns="http://www.w3.org/2000/svg">'
   for(let h=0;h<2;h++){
    const y=36+100*h
    for(let z=0;z<5;z++)g+='<path stroke="#8892a5" stroke-width=".8" d="M7 '+(y+8*z)+'H'+(W-6)+'"/>'
@@ -498,6 +500,8 @@ const Library=(()=>{
   }
   g+='<path d="M7 36v132 M'+(W-6)+' 36v132" stroke="#384353"/>'
   if(active>=0)g+='<rect class="pnCursor" x="'+(x(active)-2)+'" width="4" y="8" height="189" fill="#ff8732" opacity=".74" rx="5"/>'
+  const marked=new Set()
+  let digits=''
   b.notes.forEach((v,i)=>{
    const degree='CDEFGAB'
    const keyDiff=n=>Number('FCGDAEB'.slice(0,Math.max(0,b.key||0)).includes(n))-Number('BEADGCF'.slice(0,Math.max(0,-b.key||0)).includes(n))
@@ -510,7 +514,12 @@ const Library=(()=>{
    const y=68+100*v.h-pos*4,X=x(v.t)
    const color=editing?(selected===i?'#007aff':'#172033'):hand!==2&&hand!==v.h?'#b8c2d2':v.t<active||v.t===active&&done.has(v.n)?'#129868':v.t===active?(bad>=0?'#e64247':'#007aff'):'#182032'
    const dir=pos>=4?1:-1
-   g+='<g '+(editing?'data-edit="'+i+'"':'data-jump="'+j+','+v.t+'"')+' transform="translate('+X+' '+y+')" fill="'+color+'" stroke="'+color+'">'
+   const sid=Fingers.slot(j,v.t,v.h)
+   if(!editing&&fingers&&!marked.has(sid)){
+    digits+=fingers.mark(sid,X,v.h?213:10-extra)
+    marked.add(sid)
+   }
+   g+='<g data-fp-note="'+sid+'" '+(editing?'data-edit="'+i+'"':'data-jump="'+j+','+v.t+'"')+' transform="translate('+X+' '+y+')" fill="'+color+'" stroke="'+color+'">'
    for(let q=pos<0?-2:10;pos<0?q>=pos:q<=pos;q+=pos<0?-2:2)g+='<path d="M-9 '+((pos-q)*4)+'h18"/>'
    if(sign)g+='<text stroke="none" font-size="15" x="-16" y="5">'+sign+'</text>'
    if(v.tie)g+='<path d="M-19 4q8 9 15 2" fill="none"/>'
@@ -523,7 +532,7 @@ const Library=(()=>{
    g+='<rect x="-10" y="-4" width="20" height="8" fill="transparent" stroke="none"/></g>'
   })
   if(!b.notes.length)g+='<text x="130" y="92">休止</text>'
-  return g+'</svg>'
+  return g+digits+'</svg>'
  }
  async function preview(i){
   if(!focus.data.pages.length)return
@@ -568,7 +577,7 @@ const Library=(()=>{
  let timers=[],hand=2,low=0,high=0,speed=80,mode='wait',loop=false,events=[],at=0,held=new Set(),fails=0,total=0,running=false,complete=false
  let paper=null,original=false,linked=false,showKeys=true,clickOn=false,waitTimer,clock=0,position=0,beatIndex=0,stepTimer
  const partAudio=pianoPart(),clicks=new Set()
- let playRun=0,loadingPiano=false,recital
+ let playRun=0,loadingPiano=false,recital,fingers
  // The score uses 480 ticks per quarter. Only browser timers take milliseconds.
  const tickSeconds=(ticks,bpm)=>ticks/480*60/bpm
  let pageRequest=0
@@ -713,9 +722,16 @@ const Library=(()=>{
     '<div class="pnDock"><div class="pnControls">'+
     btn(glyph('tempo')+'<b id="pnBPM"></b><small>BPM</small>'+glyph('down'),'tempoPanel()','','id="pnTempo" aria-haspopup="dialog" aria-expanded="false"')+
     (linked?'<select id="pnLayout" aria-label="每行小节数" onchange="Library.lines(+this.value)"><option value="0">自动分行</option>'+[1,2,3,4].map(n=>'<option value="'+n+'">'+n+' 小节/行</option>').join('')+'</select>':'')+
+    '<button class="fpChoice" id="pnFinger" type="button">关键指法</button>'+
     btn('开始','toggle()','','id="pnStart"')+'</div>'+
     '<div id="pnKeys">'+tones.map(n=>'<button data-pitch="'+n+'" class="'+(whites.includes(n%12)?'ivory':'ebony')+'" aria-label="'+nameOf(n)+'"><span>'+nameOf(n)+'</span></button>').join('')+'</div></div>'
   if(linked)$('#pnLayout').value=localStorage.getItem('pn.line')||'0';refreshChoices();$('#pnBPM').textContent=speed
+  fingers?.destroy()
+  fingers=Fingers.mount({score:'piece:'+focus.id,bars,panel:$('#pnMusic'),button:$('#pnFinger'),
+   hand:()=>hand,current:()=>[events[at]?.bar,events[at]?.t],
+   pause(){if(running){stop();paint()}},
+   redraw(){destroyPaper();paint(-1,true)}
+  })
   const k=$('#pnKeys')
   k.onpointerup=e=>{const t=e.target.closest('[data-pitch]');if(t)hit(+t.dataset.pitch)}
   k.onclick=e=>{const t=e.target.closest('[data-pitch]');if(e.detail===0&&t)hit(+t.dataset.pitch)}
@@ -734,7 +750,7 @@ const Library=(()=>{
    change.setAttribute('aria-pressed',String(original))
   }
   if(original&&linked){
-   if(!paper)paper=PracticeUI.paper(panel,a,low,high,pageImage,seek)
+   if(!paper)paper=PracticeUI.paper(panel,a,low,high,pageImage,seek,fingers)
    paper.move(ev,bad,force)
    return
   }
@@ -885,7 +901,7 @@ const Library=(()=>{
   const wasComplete=complete
   hand=n;build()
   if(!events.length){hand=old;build();alert('这一声部没有音符');return}
-  stop();complete=false;held.clear()
+  stop();destroyPaper();complete=false;held.clear()
   at=events.findIndex(x=>x.tick>=prev)
   if(at<0||events[at].bar!==bar){
    const same=events.findIndex(x=>x.bar===bar)
@@ -897,6 +913,7 @@ const Library=(()=>{
  }
  function setMode(v){if(mode===v)return;stop();mode=v;refreshChoices();if(complete){reset();return}held.clear();paint(-1,true);waitClick()}
  function exit(){
+  fingers?.destroy();fingers=null
   PracticeUI.close();stop();destroyPaper();leaveSession();root.hidden=true;root.innerHTML=''
   document.body.classList.remove('studying');detail(focus.id);sync()
  }

@@ -230,8 +230,9 @@ body{background:#e8edf5}#shell{padding:0;width:min(100vw,418px);min-height:800px
 const shell=document.querySelector('#shell'),main=document.querySelector('main'),page=document.querySelector('#page'),tabs=document.querySelector('#tabs')
 shell.insertBefore(main,tabs)
 const data={"11:3": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:4": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:5": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:6": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:7": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "11:8": [72, 76, 72, 76, 79, 72, 72, 72, 74, 74, 74, 74], "11:9": [72, 67, 67, 76, 74, 72, 74, 67, 67, 79, 67, 67], "11:11": [72, 76, 72, 76, 74, 72, 74, 76, 76, 74, 72, 76], "11:12": [72, 74, 76, 77, 79, 77, 76, 74, 72, 74, 76, 77], "13:1": [72, 64, 74, 76, 72, 64, 74, 76, 72, 76, 79, 77], "13:2": [79, 84, 83, 81, 79, 79, 79, 60, 83, 67, 83, 62], "13:3": [67, 71, 74, 74, 74, 59, 71, 62, 69, 71, 72, 69], "13:4": [84, 86, 88, 67, 84, 86, 88, 67, 89, 89, 91, 89], "13:5": [67, 72, 76, 79, 77, 74, 77, 74, 71, 71, 74, 77], "13:6": [67, 71, 74, 79, 74, 57, 59, 60, 72, 81, 72, 81], "13:7": [84, 86, 88, 89, 91, 91, 89, 86, 89, 86, 84, 84], "13:8": [79, 64, 79, 64, 79, 67, 79, 79, 64, 79, 64, 79], "13:9": [72, 76, 79, 76, 72, 76, 79, 76, 77, 74, 77, 74], "13:10": [84, 84, 79, 79, 83, 83, 84, 84, 84, 79, 79, 83]},books=['拜厄 · Op. 101','车尔尼 · Op. 599'],titles=['识谱练习','音程练习','乐理练习'],paths=['M3 11L12 3L21 11V21H15V14H9V21H3Z','M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M3 20V11H7V20ZM10 20V4H14V20ZM17 20V8H21V20Z','M3 21L8 3H16L21 21ZM12 17L21 5M7 17H17']
-let book=0,id='11:3',pos=0,q=0,sim=false,mode=0
+let book=0,id='11:3',pos=0,q=0,sim=false,mode=0,excerptFingers
 function show(i,html=''){
+ excerptFingers?.destroy();excerptFingers=null
  practiceStats.pause()
  const target=html.includes('class="compactBar"')?id:html.includes('class="quizHead"')?'q'+mode:''
  if(activity!==target){leaveSession();if(target)begin(target)}
@@ -288,10 +289,25 @@ function lesson(){
 
  mode=-1;let ns=data[id];expected=ns[pos]
  show(1,`<span class="compactBar"><button class="back" onclick="backToBook()">${arrowIcon}曲目目录</button><span class="context">${books[book]} · 第 ${id.split(':')[1]} 条</span></span>
- <div class="card center">${staff(ns.slice(pos<6?0:6,pos<6?6:12),pos%6)}<span class="noteInfo">第 ${pos+1} / 12 音</span><progress value="${pos}" max="12"></progress></div>
+ <div class="card center"><div id="fpExcerpt"></div><span class="noteInfo">第 ${pos+1} / 12 音</span><progress value="${pos}" max="12"></progress></div>
  <p id="msg"></p>${keys(expected)}
- <span class="lessonFoot">屏幕键盘<button onclick="pos=0;lesson()">重新练习</button></span>
+ <span class="lessonFoot"><button class="fpChoice" id="fpSingle">关键指法</button><button onclick="pos=0;lesson()">重新练习</button></span>
  <p class="scoreNote">最高音摘练</p>`)
+ const panel=document.getElementById('fpExcerpt'),offset=pos<6?0:6
+ const notes=ns.map((n,i)=>({n,h:0,t:i*480,d:480}))
+ function redraw(){
+  panel.innerHTML=staff(ns.slice(offset,offset+6),pos%6)
+  const svg=panel.querySelector('svg')
+  for(const [i,el] of [...svg.querySelectorAll('ellipse')].entries()){
+   const sid=Fingers.slot(0,(offset+i)*480,0)
+   el.setAttribute('data-fp-note',sid)
+   svg.insertAdjacentHTML('beforeend',excerptFingers.mark(sid,+el.getAttribute('cx'),-21))
+  }
+ }
+ excerptFingers=Fingers.mount({score:'excerpt:'+id,bars:[{len:ns.length*480,notes}],panel,
+  button:document.getElementById('fpSingle'),hand:()=>0,current:()=>[0,pos*480],pause(){},redraw,
+  caption:g=>'第 '+(g.t/480+1)+' 音'})
+ redraw()
 }
 const questions=[['四分音符在 4/4 拍中占几拍？','1 拍','2 拍','4 拍'],['G 大调的调号是什么？','升 F','降 B','升 C'],['C 大三和弦由哪些音组成？','C E G','C E♭ G','C F A'],['一个八度包含几个半音？','12','7','8']]
 function answer(v){
@@ -1273,6 +1289,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #shell #offlineBadge{font-size:12px;color:#747b86;margin-top:15px;text-align:center;display:block}
 @media(max-width:360px){.topicGrid,.topicGrid.colHead,.metricStrip span{font-size:11px}.metricStrip b{font-size:16px}.analysisPanel{padding:14px 10px}}
 </style>
+<script src="./fingering.js"></script>
 <div id="studio" hidden style="padding:0;border-radius:0">
 <span class="barWrap">
 <span class="w stTop">
@@ -1295,7 +1312,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <button id="speedRead" title="调整节拍器" aria-haspopup="dialog"></button>
 <button aria-label="加快" onclick="reader.speed(2)">+</button>
 </span><button id="pulseBtn" aria-label="开启节拍器" onclick="reader.pulse()"><span class="pulse"></span><span class="pulseLabel">节拍器</span></button></span>
-<select id="studyRows" aria-label="每行小节数"><option value="0">自动分行</option><option value="1">1 小节/行</option><option value="2">2 小节/行</option><option value="3">3 小节/行</option><option value="4">4 小节/行</option></select><button id="studyStart">听音</button></span>
+<select id="studyRows" aria-label="每行小节数"><option value="0">自动分行</option><option value="1">1 小节/行</option><option value="2">2 小节/行</option><option value="3">3 小节/行</option><option value="4">4 小节/行</option></select>
+<button class="fpChoice" id="studyFinger" type="button">关键指法</button><button id="studyStart">听音</button></span>
 <span class="statusRow"><span class="barCount"></span><span class="statusText" role="status"></span><span class="scoreSide"><span class="scorePct"></span><button id="keysToggle" aria-label="收起键盘" title="收起键盘"><svg class="sIcon" viewBox="0 0 24 24"><rect x="1.5" y="3" width="21" height="13" rx="2"/><path d="M6.8 4v12M12 4v12M17.2 4v12M8 19l4 3 4-3"/></svg></button></span></span>
 <span class="board"></span>
 <span class="boardLegend"></span>
@@ -1317,7 +1335,7 @@ const reader=(()=>{
  const start=find('#studyStart'),repeat=find('#studyLoop'),rowSetting=find('#studyRows')
  let transport='wait',looping=false,playing=false,task,offset,last
  const partAudio=pianoPart()
- let studyRun=0,loadingPiano=false,recital
+ let studyRun=0,loadingPiano=false,recital,fingers
  function pauseStudy(){
   studyRun++;loadingPiano=false
   studyPulse=null
@@ -1426,6 +1444,13 @@ const reader=(()=>{
   leaveSession()
   if(scoreId!==id||finished){at=tries=hits=0;part=2;ok.clear();miss=bad=-1;finished=false}
   scoreId=id;prepare();pos=at;transport='wait';looping=false;repeat.setAttribute('aria-pressed','false')
+  const bars=Array.from({length:measureCount},()=>({len:beats*480,notes:[]}))
+  for(const v of tracks.flat())bars[Math.floor(v.t/beats)].notes.push({...v,t:v.t%beats*480,d:v.len*480})
+  fingers=Fingers.mount({score:'book:'+scoreId,bars,panel:systems,button:find('#studyFinger'),
+   hand:()=>part,current:()=>[startOfBar(),time()%beats*480],
+   pause(){if(playing){pauseStudy();paint()}},
+   redraw(){draw();paint();follow(false)}
+  })
   begin(id)
   visible=true;root.hidden=false;document.body.classList.add('studying')
   document.title=sourceTitle()+' · 跟练'
@@ -1437,6 +1462,7 @@ const reader=(()=>{
  }
  function close(){
   if(!visible)return
+  fingers?.destroy();fingers=null
   PracticeUI.close();pauseStudy()
   if(run)togglePlay()
   leaveSession()
@@ -1462,7 +1488,7 @@ const reader=(()=>{
  tempoBox.onclick=()=>PracticeUI.tempo(tempoBox,{get:()=>b,set:v=>speed(v-b),enabled:()=>run,toggle:pulse})
  function change(h){
   if(part===h)return
-  let old=time()??0;part=h;makeTimes();at=times.findIndex(t=>t>=old)
+  let old=time()??0;part=h;makeTimes();draw();at=times.findIndex(t=>t>=old)
   if(at<0)at=times.length-1
   resetStep()
  }
@@ -1475,7 +1501,7 @@ const reader=(()=>{
  function jump(k){at=times.findIndex(t=>t>=k*beats);if(at<0)at=times.length-1;resetStep()}
  function note(n,x,y0){
   const y=y0+50-notePos(n.n)*5,down=y<=y0+20
-  let s='<g class="note" data-t="'+n.t+'" data-h="'+n.h+'" transform="translate('+x+' '+y+')">'
+  let s='<g class="note" data-fp-note="'+Fingers.slot(Math.floor(n.t/beats),n.t%beats*480,n.h)+'" data-t="'+n.t+'" data-h="'+n.h+'" transform="translate('+x+' '+y+')">'
   for(let v=y0-10;v>=y;v-=10)s+='<path d="M-10 '+(v-y)+'h20" stroke="currentColor" stroke-width="1.35"/>'
   for(let v=y0+50;v<=y;v+=10)s+='<path d="M-10 '+(v-y)+'h20" stroke="currentColor" stroke-width="1.35"/>'
   if(n.len===4)s+='<path fill="currentColor" fill-rule="evenodd" d="M-8 0a8 5.3 0 1 0 16 0a8 5.3 0 1 0-16 0M-3.5 1.4a4.35 3.1 59 1 0 7-2.8a4.35 3.1 59 1 0-7 2.8"/>'
@@ -1501,7 +1527,7 @@ const reader=(()=>{
   for(let line=0;line<rows;line++){
    const fit=real>680&&innerHeight>=900?Math.min(1.22,rows*210/(innerHeight-410)):1;const length=per+(line<rem?1:0),end=m+length,w=Math.max(real,410,real*fit),offset=line===0?83:60
    const bw=(w-offset-12)/length,bases=[35,135]
-   let deco='',events='',touch='',hilite=''
+   let deco='',events='',touch='',hilite='',digits=''
    for(const [h,y] of bases.entries()){
     deco+=series(5,j=>'<path d="M14 '+(y+j*10)+'H'+(w-10)+'" stroke="#555b65" stroke-width="1"/>')+clef(y)
     if(!line)deco+='<g font-family="Georgia,serif" font-size="25" font-weight="bold" fill="#191d24" text-anchor="middle"><text x="64" y="'+(y+19)+'">'+beats+'</text><text x="64" y="'+(y+39)+'">4</text></g>'
@@ -1513,11 +1539,14 @@ const reader=(()=>{
     deco+='<text x="'+(bx+1)+'" y="18" font-size="13" font-family="Arial" fill="#858d9d">'+(j+1)+'</text><path d="M'+(bx+bw)+' 35V175" stroke="#22252c" stroke-width="'+(j+1===measureCount?4:1.1)+'"/>'
     if(j+1===measureCount)deco+='<path d="M'+(bx+bw-6)+' 35V175" stroke="#22252c" stroke-width="1.25"/>'
     for(let k=bt;k<bt+beats;k++)hilite+='<rect class="cue" data-t="'+k+'" x="'+(coord(k)-1.3)+'" y="23" width="2.6" height="170" rx="9"/>'
-    for(const [h,tr] of tracks.entries())for(const n of tr)if(n.t>=bt&&n.t<bt+beats)events+=note(n,coord(n.t),bases[h])
+    for(const [h,tr] of tracks.entries())for(const n of tr)if(n.t>=bt&&n.t<bt+beats){
+     events+=note(n,coord(n.t),bases[h])
+     digits+=fingers.mark(Fingers.slot(j,(n.t-bt)*480,h),coord(n.t),h?197:12)
+    }
     if(scoreId==='11:7'&&j===6)events+='<path d="M'+(coord(bt)-3)+' 44l6 9-5 8 6 6q-9 -5 -7 4q-6 -7 1 -8l-4 -5 6 -8z" fill="#242730"/>'
     touch+='<rect data-bar="'+j+'" x="'+bx+'" y="6" width="'+bw+'" height="192" class="barTarget"><title>跳到第 '+(j+1)+' 小节</title></rect>'
    }
-   html+='<svg class="system" aria-label="第 '+(m+1)+' 至 '+end+' 小节" viewBox="0 0 '+w+' 210">'+hilite+deco+events+touch+'</svg>'
+   html+='<svg class="system" aria-label="第 '+(m+1)+' 至 '+end+' 小节" viewBox="0 0 '+w+' 210">'+hilite+deco+events+touch+digits+'</svg>'
    m=end
   }
   systems.innerHTML=html
@@ -1578,7 +1607,7 @@ const reader=(()=>{
  all('[data-hand]').forEach(el=>el.onclick=()=>change(Number(el.dataset.hand)))
  systems.addEventListener('click',e=>{const r=e.target.closest('[data-bar]');if(r)jump(Number(r.dataset.bar))})
  window.addEventListener('keydown',e=>{
-  if(!visible||e.target.tagName==='SELECT'||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return
+  if(!visible||document.querySelector('.fpDialog[open]')||e.target.tagName==='SELECT'||e.repeat||e.metaKey||e.ctrlKey||e.altKey)return
   if(e.key==='Escape'){exit();return}
   if(e.key==='Enter'&&e.target.tagName==='BUTTON'&&e.target.matches(':focus-visible'))return
   const idx=['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon','Quote','Enter'].indexOf(e.code)
@@ -1604,11 +1633,12 @@ function updateBadge(){const el=document.getElementById('offlineBadge');if(el)el
 if('serviceWorker' in navigator && window.isSecureContext){
  // A previous worker can serve v1 scripts alongside fresh network HTML.
  // Adopt the new bundle on idle launch, never interrupt a user interaction.
- if(navigator.serviceWorker.controller&&(typeof Piano==='undefined'||!Piano.recital)){
+ if(navigator.serviceWorker.controller){
   let untouched=true
   for(const event of ['pointerdown','keydown','touchstart'])document.addEventListener(event,()=>{untouched=false},{once:true,passive:true})
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
-   if(untouched&&!run&&!document.hidden)location.reload()
+   const stale=typeof Piano==='undefined'||!Piano.recital||typeof PracticeUI==='undefined'||!PracticeUI.fingering
+   if(stale&&untouched&&!run&&!document.hidden)location.reload()
   },{once:true})
  }
  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(async reg=>{
