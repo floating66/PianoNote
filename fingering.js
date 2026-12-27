@@ -3,6 +3,7 @@
 const Fingers=(()=>{
  const modes={off:'关闭',key:'关键指法',all:'全部指法'}
  const field='@fingering.v1'
+ const step=12
  const finger=n=>Number.isInteger(+n)&&+n>=1&&+n<=5?+n:0
  const isBlack=n=>[1,3,6,8,10].includes(n%12)
  const slot=(j,t,h)=>[j,t,h].join(':')
@@ -129,9 +130,18 @@ const Fingers=(()=>{
   let edits=prefs[score]||{},groups=plan(bars,edits)
   const listeners=new AbortController(),signal=listeners.signal
   let dialog,hold,press,suppress=0
+  const control=document.createElement('span'),toggle=document.createElement('button')
+  control.className='fpControl'
+  toggle.type='button'
+  toggle.className='fpSwitch'
+  toggle.setAttribute('role','switch')
+  toggle.setAttribute('aria-label','显示指法')
+  button.replaceWith(control)
+  control.append(button,toggle)
   const used=h=>hand()===2||hand()===h
   function label(){
-   button.textContent=mode==='off'?'指法':modes[mode]
+   button.textContent='指法'
+   toggle.setAttribute('aria-checked',String(mode!=='off'))
    button.dataset.mode=mode
    button.setAttribute('aria-label','指法，'+modes[mode])
    button.setAttribute('aria-haspopup','dialog')
@@ -141,10 +151,19 @@ const Fingers=(()=>{
    change(data)
    localStorage.setItem('pn.progress',JSON.stringify(records))
    window.dispatchEvent(new Event('pn-record'))
-   mode=data.mode||'key';edits=data[score]||{}
-   groups=plan(bars,edits)
+   mode=data.mode||'key'
+   const next=data[score]||{}
+   if(JSON.stringify(next)!==JSON.stringify(edits))groups=plan(bars,next)
+   edits=next
    label();redraw()
   }
+  function changeMode(next){
+   store(d=>{
+    if(next==='off'&&mode!=='off')d.lastMode=mode
+    d.mode=next
+   })
+  }
+  toggle.onclick=()=>changeMode(mode==='off'?(read()[field].lastMode==='all'?'all':'key'):'off')
   function shown(g){
    return g&&used(g.h)&&mode!=='off'&&(mode==='all'||g.key)
   }
@@ -154,13 +173,29 @@ const Fingers=(()=>{
    if(!shown(g))return ''
    const notes=ordered(g).filter(v=>v.value)
    if(!notes.length)return ''
-   return '<g class="fpMark" data-fp="'+id+'" transform="translate('+x+' '+y+')"><rect x="-9" y="-10" width="18" height="'+(notes.length*15+4)+'" fill="transparent"/>'+
-    notes.map((v,i)=>'<text x="0" y="'+(i*15)+'" class="'+(v.manual?'fpMine':'')+'">'+v.value+'</text>').join('')+'</g>'
+   if(!g.h)y-=(notes.length-1)*step
+   return '<g class="fpMark" data-fp="'+id+'" transform="translate('+x+' '+y+')"><rect x="-9" y="-8" width="18" height="'+(notes.length*step+4)+'" fill="transparent"/>'+
+    notes.map((v,i)=>'<text x="0" y="'+(i*step)+'" class="'+(v.manual?'fpMine':'')+'">'+v.value+'</text>').join('')+'</g>'
   }
-  // Original PDF rows have exact x anchors but no per-note y. Keep digits
-  // outside the cropped engraving; vertically stack chords, highest first.
+  // Only inspect the visible PDF slice. The outermost ink in each column
+  // includes slurs, tuplets and lyrics as well as the staff.
+  function clearances(img,crop,w){
+   const [x,y,width,height]=crop,canvas=document.createElement('canvas')
+   const W=canvas.width=Math.ceil(w*2),H=canvas.height=Math.ceil(W*height*img.naturalHeight/(width*img.naturalWidth))
+   const ctx=canvas.getContext('2d')
+   if(!ctx)return
+   ctx.drawImage(img,x*img.naturalWidth,y*img.naturalHeight,width*img.naturalWidth,height*img.naturalHeight,0,0,W,H)
+   const data=ctx.getImageData(0,0,W,H).data,edges=[[],[]]
+   for(let i=0;i<W;i++)for(let h=0;h<2;h++){
+    let d=0
+    while(d<H*.27&&data[4*((h?H-1-d:d)*W+i)]>207)d++
+    edges[h][i]=d*w/W
+   }
+   return (h,x)=>Math.min(...edges[h].slice(Math.max(0,Math.floor((x-10)*W/w)),Math.ceil((x+10)*W/w)))-5
+  }
   function rails(row,indices,fraction){
    if(mode==='off')return
+   const bands=[]
    for(const h of [0,1]){
     if(!used(h))continue
     const positions=new Map()
@@ -170,26 +205,47 @@ const Fingers=(()=>{
     }
     const rail=document.createElement('div')
     rail.className='fpRail '+(h?'fpBass':'fpTreble')
-    let height=0
-    const lanes=[]
     for(const [id,f] of [...positions].sort((a,b)=>a[1]-b[1])){
      const notes=ordered(groups.get(id)).filter(v=>v.value)
      if(!notes.length)continue
-     const w=Math.max(100,panel.clientWidth*parseFloat(row.style.width)/100-16)
-     const x=Math.max(8,Math.min(w-8,f*w))
-     let lane=0
-     while(notes.some((_,i)=>(lanes[i+lane]??-99)>x-11))lane++
-     notes.forEach((_,i)=>lanes[i+lane]=x)
-     height=Math.max(height,lane+notes.length)
      const pin=document.createElement('button')
      pin.type='button';pin.dataset.fp=id
      pin.setAttribute('aria-label',(h?'左手':'右手')+'指法 '+notes.map(v=>v.value).join('、'))
-     pin.style.left='clamp(8px,'+f*100+'%,calc(100% - 8px))'
-     pin.style[h?'top':'bottom']=lane*14+'px'
+     pin.style.left='clamp(7px,'+f*100+'%,calc(100% - 7px))'
+     pin.anchor=f
      pin.innerHTML=notes.map(v=>'<b class="'+(v.manual?'fpMine':'')+'">'+v.value+'</b>').join('')
      rail.append(pin)
     }
-    if(height){rail.style.height=height*14+'px';h?row.append(rail):row.prepend(rail)}
+    if(rail.childElementCount){
+     bands.push({rail,h})
+     h?row.append(rail):row.prepend(rail)
+    }
+   }
+   if(!bands.length)return
+   function layout(w,space){
+    for(const {rail,h} of bands){
+     let height=0
+     const recent=[]
+     for(const pin of rail.children){
+      const x=Math.max(7,Math.min(w-7,pin.anchor*w))
+      let offset=space?-space(h,x):2
+      while(recent.length&&x-recent[0].x>=10)recent.shift()
+      for(const other of recent)offset=Math.max(offset,other.end)
+      const end=offset+pin.childElementCount*10.5
+      recent.push({x,end})
+      pin.style[h?'top':'bottom']=offset+'px'
+      height=Math.max(height,end)
+     }
+     rail.style.height=Math.ceil(height)+'px'
+    }
+   }
+   layout(panel.clientWidth*parseFloat(row.style.width)/100)
+   return (img,crop)=>{
+    const w=row.getBoundingClientRect().width
+    if(!w)return
+    let space
+    try{space=clearances(img,crop,w)}catch{return}
+    if(space)layout(w,space)
    }
   }
   function open(ids){
@@ -228,7 +284,7 @@ const Fingers=(()=>{
     if(!el){if(e.target===dialog&&e.clientY<dialog.getBoundingClientRect().top)dialog.close();return}
     if(el.hasAttribute('data-close'))return dialog.close()
     try{
-     if(el.dataset.modeChoice)store(d=>d.mode=el.dataset.modeChoice)
+     if(el.dataset.modeChoice)changeMode(el.dataset.modeChoice)
      else{
       const key=el.closest('.fpEdit').dataset.keyId,k=+el.dataset.value
       const g=groups.get(key.slice(0,key.lastIndexOf(':')))
@@ -289,7 +345,7 @@ const Fingers=(()=>{
   },{capture:true,signal})
   button.onclick=()=>{const [j,t]=current();open([0,1].map(h=>slot(j,t,h)))}
   label()
-  return {mark,rails,slot,depth(j,h){
+  return {mark,rails,slot,step,depth(j,h){
    if(mode==='off'||!used(h))return 0
    let max=0
    for(const v of bars[j].notes){
@@ -297,7 +353,7 @@ const Fingers=(()=>{
     if(shown(g))max=Math.max(max,g.notes.filter(n=>n.value).length)
    }
    return max
-  },destroy(){clearHold();listeners.abort();dialog?.close();button.onclick=null}}
+  },destroy(){clearHold();listeners.abort();dialog?.close();button.onclick=null;control.replaceWith(button)}}
  }
- return {mount,slot,plan}
+ return {mount,slot,plan,step}
 })()

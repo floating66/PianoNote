@@ -483,7 +483,7 @@ const Library=(()=>{
   const sig=Math.min(7,Math.abs(b.key||0)),left=76+sig*7
   const W=Math.max(310,beats.length*34+left), x=t=>left+(beats.indexOf(t)+.2)*(W-left-8)/Math.max(1,beats.length)
   const changed=new Map()
-  const extra=editing?0:(fingers?.depth(j,0)||0)*15,lower=editing?0:(fingers?.depth(j,1)||0)*15
+  const extra=editing?0:Math.max(0,(fingers?.depth(j,0)||0)-1)*Fingers.step,lower=editing?0:Math.max(0,(fingers?.depth(j,1)||0)-1)*Fingers.step
   let g='<svg class="pnStaff" viewBox="0 '+(-extra)+' '+W+' '+(211+extra+lower)+'" style="min-width:'+W+'px" xmlns="http://www.w3.org/2000/svg">'
   for(let h=0;h<2;h++){
    const y=36+100*h
@@ -516,7 +516,7 @@ const Library=(()=>{
    const dir=pos>=4?1:-1
    const sid=Fingers.slot(j,v.t,v.h)
    if(!editing&&fingers&&!marked.has(sid)){
-    digits+=fingers.mark(sid,X,v.h?213:10-extra)
+    digits+=fingers.mark(sid,X,v.h?201:10)
     marked.add(sid)
    }
    g+='<g data-fp-note="'+sid+'" '+(editing?'data-edit="'+i+'"':'data-jump="'+j+','+v.t+'"')+' transform="translate('+X+' '+y+')" fill="'+color+'" stroke="'+color+'">'
@@ -933,7 +933,7 @@ const Library=(()=>{
  new ResizeObserver(()=>{
   if(root.hidden||!events.length||complete)return
   const width=$('#pnMusic').clientWidth
-  if(paper&&paper.wide!==(width>=620||width>=480&&innerHeight<530))destroyPaper()
+  if(paper&&(paper.width!==width||paper.wide!==(width>=620||width>=480&&innerHeight<530)))destroyPaper()
   paint(-1,true)
  }).observe(root)
  function hidePlayer(){

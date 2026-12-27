@@ -91,6 +91,7 @@ const PracticeUI=(()=>{
    row.idx.push(i);row.r=r
   }
   const wide=panel.clientWidth>=620||(panel.clientWidth>=480&&innerHeight<530)
+  const width=panel.clientWidth
   const sheet=document.createElement('div')
   sheet.className='pnManuscript'
   const cursor=document.createElement('em')
@@ -114,6 +115,11 @@ const PracticeUI=(()=>{
      if(closed)return
      const ratio=img.naturalHeight/img.naturalWidth
      if(Math.abs(ratio-1.4142)>.003)el.style.aspectRatio=el.dataset.ratio/ratio
+     if(el.fitFingers){
+      const before=active?.parentElement.getBoundingClientRect().top
+      el.fitFingers(img)
+      if(active)panel.scrollTop+=active.parentElement.getBoundingClientRect().top-before
+     }
      el.classList.add('ready')
     }
     img.onerror=()=>el.classList.add('unavailable')
@@ -161,7 +167,8 @@ const PracticeUI=(()=>{
     const wrap=document.createElement('div')
     wrap.className='fpRow';wrap.style.width=el.style.width;el.style.width='100%'
     wrap.append(el)
-    fingers?.rails(wrap,slice,fraction)
+    const fit=fingers?.rails(wrap,slice,fraction)
+    if(fit)el.fitFingers=img=>fit(img,[left,top,w,h])
     if(wide&&innerHeight<530){
      const margins=[...wrap.querySelectorAll('.fpRail')].reduce((n,r)=>n+parseFloat(r.style.height),0)
      const max=(panel.clientHeight-margins-10)*w/(h*1.4142)
@@ -172,14 +179,15 @@ const PracticeUI=(()=>{
    }
   }
   return {
-   wide,
+   wide,width,
    move(ev,bad,force=false){
     const line=lines.get(ev.bar)
     if(!line)return
     const el=line.el
     cursor.classList.toggle('miss',bad>=0)
     cursor.style.left=100*line.fraction(bars[ev.bar],ev.t)+'%'
-    cursor.style.top=line.top*100+'%';cursor.style.bottom=line.bottom*100+'%'
+    const inset=el.fitFingers ? .065 : 0
+    cursor.style.top=(line.top+inset)*100+'%';cursor.style.bottom=(line.bottom+inset)*100+'%'
     if(active!==el||force){
      assign(el);el.appendChild(cursor);active=el
      const area=panel.getBoundingClientRect(),r=el.parentElement.getBoundingClientRect()
