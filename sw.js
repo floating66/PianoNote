@@ -1,7 +1,7 @@
 const prefix='pianonote-'+self.registration.scope+'-'
-const version=prefix+'peters-01'
+const version=prefix+'engraved-01'
 const base=self.registration.scope
-const files=['index.html', 'piano.js', 'fingering.js', 'library.css', 'covers.css', 'practice.js', 'library.js', 'jsQR.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
+const files=['index.html', 'piano.js', 'fingering.js', 'library.css', 'covers.css', 'vexflow.js', 'practice.js', 'library.js', 'jsQR.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(version)
  await Promise.all(files.map(async f=>{
@@ -25,7 +25,7 @@ self.addEventListener('fetch',e=>{
    const cache=await caches.open(version)
    const hit=await cache.match(req)
    if(hit)return hit
-   const response=await fetch(req)
+   const response=await fetch(req,{cache:'reload'})
    if(response.ok&&response.headers.get('content-type')?.includes('json')){
     try{await cache.put(req,response.clone())}catch{}
    }

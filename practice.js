@@ -1,4 +1,186 @@
 /* Shared controls for the library player and the built-in study reader. */
+// Textbook engraving. Coordinates are attached to musical onsets, never to scan crops.
+const Engraving=(()=>{
+ const letters='cdefgab',natural=[0,2,4,5,7,9,11]
+ const signatures=['Cb','Gb','Db','Ab','Eb','Bb','F','C','G','D','A','E','B','F#','C#']
+ const durations=[[2880,'w',1],[1920,'w'],[1440,'h',1],[960,'h'],[840,'q',2],[720,'q',1],[640,'h',0,3],[480,'q'],[420,'8',2],[360,'8',1],[320,'q',0,3],[240,'8'],[180,'16',1],[160,'8',0,3],[120,'16'],[90,'32',1],[80,'16',0,3],[60,'32'],[40,'32',0,3],[30,'64']]
+ function pitch(n,flat,key,acc){
+  const delta=c=>Number('fcgdaeb'.slice(0,Math.max(0,key)).includes(c))-Number('beadgcf'.slice(0,Math.max(0,-key)).includes(c))
+  const opts=[n,n+(flat?1:-1),n+(flat?-1:1)].filter(a=>natural.includes(a%12))
+  const name=a=>letters[natural.indexOf(a%12)]
+  const a=opts.find(a=>a+delta(name(a))===n)??opts[0],c=name(a)
+  const id=c+'/'+(Math.floor(a/12)-1),was=acc.get(id)??delta(c)
+  acc.set(id,n-a)
+  return [id,was===n-a?'':n>a?'#':n<a?'b':'n']
+ }
+ function staff(b,h){
+  const byTime=new Map(),acc=new Map()
+  for(const n of b.notes)if(n.h===h){
+   if(!byTime.has(n.t))byTime.set(n.t,new Map())
+   byTime.get(n.t).set(n.n,n)
+  }
+  const list=[]
+  let end=0
+  function gap(to){
+   while(to-end>=30){
+    const d=durations.find(([d,,dots,trip])=>!trip&&!dots&&d<=to-end)[0]
+    list.push({t:end,d,rest:true});end+=d
+   }
+  }
+  if(!byTime.size)return [{t:0,d:1920,rest:true}]
+  for(const [t,group] of [...byTime].sort((a,b)=>a[0]-b[0])){
+   gap(t)
+   const notes=[...group.values()].sort((a,b)=>a.n-b.n)
+   const keys=notes.map(v=>pitch(v.n,v.flat,b.key||0,acc))
+   const d=Math.max(...notes.map(v=>v.d))
+   list.push({t,d,notes,keys});end=Math.max(end,t+d)
+  }
+  gap(b.len)
+  return list
+ }
+ function model(b,j){
+  const hands=[staff(b,0),staff(b,1)],slots=new Map()
+  for(const a of hands)for(const e of a){
+   const signs=e.keys?.filter(k=>k[1]).length||0
+   slots.set(e.t,Math.max(slots.get(e.t)||0,signs*10))
+  }
+  const ts=[...slots.keys()].sort((a,b)=>a-b)
+  let size=10
+  const points=new Map()
+  ts.forEach((t,i)=>{
+   size+=slots.get(t);points.set(t,size)
+   size+=Math.max(26,Math.min(86,43*Math.sqrt(((ts[i+1]??b.len)-t)/480)))
+  })
+  return {b,j,hands,size,points}
+ }
+ function paper(panel,bars,lo,hi,seek,fingers,hand){
+  const V=window.Vex,width=panel.clientWidth,wide=width>=620||width>=480&&innerHeight<530
+  const desired=+localStorage.getItem('pn.line')||0
+  const sheet=document.createElement('div'),cursor=document.createElement('em')
+  sheet.className='pnManuscript';cursor.className='pnPlayhead';panel.replaceChildren(sheet)
+  const lines=new Map(),rows=[]
+  let active=null
+  const target=Math.min(width,1160)*(wide?1.22:1.34)
+  for(let j=lo;j<=hi;j++){
+   const m=model(bars[j],j),last=rows.at(-1),prev=bars[j-1]
+   if(!last||last.items.length>=(desired||4)||!desired&&last.size+m.size>target||
+      prev.key!==m.b.key||prev.unit!==m.b.unit||prev.beats!==m.b.beats||String(prev.clefs)!==String(m.b.clefs)){
+    rows.push({size:94+Math.abs(m.b.key||0)*11,items:[]})
+   }
+   const row=rows.at(-1)
+   row.size+=m.size;row.items.push(m)
+  }
+  const W=Math.max(target,...rows.filter(r=>r.size<target*1.20).map(r=>r.size))
+  for(const row of rows){
+   const items=row.items,a=items[0].j,z=items.at(-1).j
+   const wrap=document.createElement('div'),el=document.createElement('div')
+   wrap.className='fpRow';wrap.style.width='100%'
+   el.className='pnSystem ready';el.dataset.first=a;el.dataset.last=z
+   el.setAttribute('aria-label','第 '+(a+1)+' 至 '+(z+1)+' 小节')
+   sheet.append(wrap);wrap.append(el)
+   const w=Math.max(W,row.size),renderer=new V.Renderer(el,V.Renderer.Backends.SVG)
+   renderer.resize(w,250)
+   const ctx=renderer.getContext(),svg=el.querySelector('svg')
+   svg.classList.add('pnStaff');svg.style.cssText='width:100%;height:auto;max-height:none;display:block'
+   const start=22,head=row.size-items.reduce((s,m)=>s+m.size,0),scale=(w-32-head)/(row.size-head)
+   const positions=new Map(),hits=[],prior=[new Map(),new Map()]
+   let x=start
+   for(const m of items){
+    const {b,j,hands}=m,first=j===a
+    const length=m.size*scale+(first?head:0)
+    const staves=hands.map((_,h)=>{
+     const clef=b.clefs[h]==='F'?'bass':b.clefs[h]==='C'?'alto':'treble'
+     const stave=new V.Stave(x,8+115*h,length)
+     if(first){
+      stave.addClef(clef)
+      if(b.key)stave.addKeySignature(signatures[7+b.key])
+      if(j===lo||bars[j-1].beats!==b.beats||bars[j-1].unit!==b.unit)stave.addTimeSignature(b.beats+'/'+b.unit)
+     }
+     if(j===hi)stave.setEndBarType(V.Barline.type.END)
+     stave.setContext(ctx).draw()
+     return {stave,clef}
+    })
+    const join=type=>new V.StaveConnector(staves[0].stave,staves[1].stave).setType(type).setContext(ctx).draw()
+    if(first){join('brace');join('singleLeft');ctx.setFont('Arial',12,'normal');ctx.fillText(String(j+1),x,23)}
+    join('singleRight')
+    const left=Math.max(...staves.map(o=>o.stave.getNoteStartX()))+9
+    const span=x+length-left-5
+    const map=new Map([...m.points].map(([t,v])=>[t,left+span*v/m.size]))
+    positions.set(b,map)
+    for(const [t,px] of map)if(b.notes.some(n=>n.t===t))hits.push({px,j,t})
+    hands.forEach((staff,h)=>{
+     const {stave,clef}=staves[h],links=[]
+     const notes=staff.map(e=>{
+      const [,d,dots=0,trip]=durations.find(v=>v[0]===e.d)||durations.reduce((a,v)=>Math.abs(e.d-v[0])<Math.abs(e.d-a[0])?v:a)
+      const keys=e.rest?[clef==='bass'?'d/3':'b/4']:e.keys.map(k=>k[0])
+      const note=new V.StaveNote({keys,clef,duration:d+(e.rest?'r':''),auto_stem:true,dots})
+      if(!e.rest)e.keys.forEach((k,i)=>{if(k[1])note.addModifier(new V.Accidental(k[1]),i)})
+      for(let k=0;k<dots;k++)V.Dot.buildAndAttach([note],{all:true})
+      note.setStave(stave).setContext(ctx)
+      const tc=new V.TickContext().addTickable(note).preFormat().setX(0)
+      tc.setX(map.get(e.t)-note.getAbsoluteX()-note.getGlyphWidth()/2)
+      if(hand!==2&&hand!==h)note.setStyle({fillStyle:'#aba89e',strokeStyle:'#aba89e'})
+      return {note,e,trip}
+     })
+     const beams=[],tuples=[]
+     let group=[]
+     function beam(){
+      if(group.length>1)beams.push(new V.Beam(group.map(g=>g.note),true))
+      group=[]
+     }
+     const unit=b.unit===8&&b.beats%3===0&&b.beats>3?720:480
+     for(let i=0;i<notes.length;i++){
+      const g=notes[i],prev=notes[i-1]
+      if(g.e.rest||g.note.getTicks().value()>=4096||!prev||Math.floor(g.e.t/unit)!==Math.floor(prev.e.t/unit)||prev.e.t+prev.e.d!==g.e.t)beam()
+      if(!g.e.rest&&g.note.getTicks().value()<4096)group.push(g)
+     }
+     beam()
+     for(let i=0;i+2<notes.length;i++){
+      const three=notes.slice(i,i+3)
+      if(three.every(g=>g.trip&&g.e.d===three[0].e.d)){
+       tuples.push(new V.Tuplet(three.map(g=>g.note),{num_notes:3,notes_occupied:2}));i+=2
+      }
+     }
+     for(const {note,e} of notes){
+      note.draw()
+      e.notes?.forEach((n,k)=>{
+       const last=prior[h].get(n.n)
+       if(n.tie&&last)links.push(new V.StaveTie({first_note:last.note,last_note:note,first_indices:[last.k],last_indices:[k]}))
+       prior[h].set(n.n,{note,k})
+      })
+     }
+     for(const shape of [...beams,...tuples,...links])shape.setContext(ctx).draw()
+    })
+    x+=length
+   }
+   for(const path of svg.querySelectorAll('.vf-stave path'))path.setAttribute('stroke-width','1.3')
+   const bounds=svg.getBBox(),y=Math.min(14,bounds.y-5),height=Math.max(219,bounds.y+bounds.height+6)-y
+   svg.setAttribute('viewBox',[0,y,w,height].join(' '))
+   const fraction=(b,t)=>positions.get(b).get(t)/w
+   const indices=items.map(m=>m.j)
+   fingers?.rails(wrap,indices,fraction)
+   for(const j of indices)lines.set(j,{el,fraction})
+   el.fingerAt=clientX=>{
+    const r=el.getBoundingClientRect(),at=(clientX-r.left)*w/r.width
+    const nearest=hits.reduce((a,b)=>!a||Math.abs(b.px-at)<Math.abs(a.px-at)?b:a,null)
+    return nearest&&[nearest.j,nearest.t]
+   }
+   el.onclick=e=>{const pair=el.fingerAt(e.clientX);if(pair)seek(...pair)}
+  }
+  return {width,wide,move(ev,bad,force){
+   const {el,fraction}=lines.get(ev.bar)
+   cursor.classList.toggle('miss',bad>=0)
+   cursor.style.cssText='top:4%;bottom:4%;left:'+100*fraction(bars[ev.bar],ev.t)+'%'
+   if(el!==active||force){
+    active=el;el.append(cursor)
+    const r=el.parentElement.getBoundingClientRect(),p=panel.getBoundingClientRect()
+    if(force||r.top<p.top||r.bottom>p.bottom)panel.scrollTop+=r.top-p.top-5
+   }
+  },destroy(){sheet.remove()}}
+ }
+ return {paper}
+})()
+
 const PracticeUI=(()=>{
  const paths={
   back:'M15 5l-7 7 7 7',reset:'M4 4v6h6 M4 10a8.5 8.5 0 1 1 1 7',
@@ -77,7 +259,7 @@ const PracticeUI=(()=>{
  const mapped=b=>b.box?.length===4&&b.box.every(Number.isFinite)&&b.box[2]>b.box[0]&&b.box[3]>b.box[1]
  // The PDF image and the note anchors use the same normalized page coordinates.
  // Split only at engraved bar lines. The original ink never moves relative to the cursor.
- function paper(panel,bars,lo,hi,fetchPage,onSeek,fingers){
+ function paper(panel,bars,lo,hi,fetchPage,onSeek,fingers,printed=false){
   const rows=[],lines=new Map(),files=new Map(),urls=new Map()
   let closed=false,active=null,observer
   for(const [i,b] of bars.entries()){
@@ -131,16 +313,16 @@ const PracticeUI=(()=>{
   },{root:panel,rootMargin:'80% 0px'})
   for(const [i,row] of rows.entries()){
    const prev=rows[i-1],next=rows[i+1],samePrev=prev?.page===row.page,sameNext=next?.page===row.page
-   const top=Math.max(0,samePrev?(row.t+prev.bt)/2:row.t-.011)
-   const bottom=Math.min(1,sameNext?(row.bt+next.t)/2:row.bt+.007)
+   const top=printed&&!samePrev?0:Math.max(0,samePrev?(row.t+prev.bt)/2:row.t-.011)
+   const bottom=printed&&!sameNext?1:Math.min(1,sameNext?(row.bt+next.t)/2:row.bt+.007)
    if(row.idx.at(-1)<lo||row.idx[0]>hi)continue
    const idx=row.idx.filter(j=>j>=lo&&j<=hi)
    const desired=[1,2,3,4].find(n=>n===+localStorage.getItem('pn.line'))||0
-   const count=desired|| (wide?idx.length:idx.length>4?3:2)
+   const count=printed?idx.length:desired|| (wide?idx.length:idx.length>4?3:2)
    for(let j=0;j<idx.length;j+=count){
     const slice=idx.slice(j,j+count),a=slice[0],z=slice.at(-1)
-    const left=Math.max(0,bars[a].box[0]-(a===row.idx[0] ? .019:.001))
-    const right=Math.min(1,bars[z].box[2]+(z===row.idx.at(-1) ? .005:.001))
+    const left=printed?0:Math.max(0,bars[a].box[0]-(a===row.idx[0] ? .019:.001))
+    const right=printed?1:Math.min(1,bars[z].box[2]+(z===row.idx.at(-1) ? .005:.001))
     const w=right-left,h=bottom-top
     const el=document.createElement('div')
     el.className='pnSystem'

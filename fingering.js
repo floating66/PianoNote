@@ -109,7 +109,7 @@ const Fingers=(()=>{
     if(v.tie)continue
     const id=slot(j,v.t,v.h),beat=base+v.t/480
     if(!groups.has(id))groups.set(id,{id,beat,j,h:v.h,t:v.t,end:beat,notes:[]})
-    const g=groups.get(id),key=id+':'+v.n
+    const g=groups.get(id),key=slot(j,v.sourceT??v.t,v.h)+':'+v.n
     if(g.notes.some(x=>x.n===v.n))continue
     const manual=finger(edits[key]),written=finger(v.finger)||finger(v.fingering)
     g.notes.push({key,n:v.n,manual,written,fixed:manual||written,value:manual||written})

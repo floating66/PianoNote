@@ -813,7 +813,7 @@ const Library=(()=>{
  function rememberPosition(done=false){
   if(mode==='demo')return
   const obj=progress(),ev=events[at]||events[events.length-1];if(!ev)return
-  obj[focus.id]={bar:ev.bar,t:ev.t,hand,speed,done,when:Date.now(),errors:obj[focus.id]?.errors||{}}
+  obj[focus.id]={bar:ev.bar,t:ev.t/(focus.factor||1),hand,speed,done,when:Date.now(),errors:obj[focus.id]?.errors||{}}
   save('pn.progress',obj)
  }
  const volumes=new Map()
@@ -830,7 +830,11 @@ const Library=(()=>{
    const data=(await volumes.get(file)).pieces[n]
    if(!el.isConnected)return
    if(!data?.bars?.length)throw Error('Missing exercise')
-   focus={builtIn:keyFor(k,n),id:'book-'+k+'-'+n,title:books[k]+' · 第 '+n+' 条',data:{...data,pages:[1]}}
+   // Four common-time studies were exported with zero divisions. The MXL unit
+   // is a half note. Retain the original tick IDs for existing finger edits.
+   const factor=data.sourceTickScale||1
+   const bars=data.bars.map(b=>({...b,notes:b.notes.map(v=>({...v,sourceT:v.t/factor}))}))
+   focus={factor,builtIn:keyFor(k,n),id:'book-'+k+'-'+n,title:books[k]+' · 第 '+n+' 条',data:{...data,bars,pages:[1]}}
    printedPage()
   }catch(e){
    volumes.delete(file)
@@ -879,17 +883,17 @@ const Library=(()=>{
   low=range?+$('#fromBar').value-1:0;high=range?+$('#toBar').value-1:bars.length-1
   if(!Number.isInteger(low)||!Number.isInteger(high)||low<0||high>=bars.length||high<low)return note('请检查起止小节')
   linked=!!focus.data.pages.length&&bars.slice(low,high+1).every(PracticeUI.mapped)
-  original=linked;mode=demo?'demo':'wait';loop=range&&$('#pnRepeat').checked;hand=range?2:p?.hand??2
+  original=linked&&!focus.builtIn;mode=demo?'demo':'wait';loop=range&&$('#pnRepeat').checked;hand=range?2:p?.hand??2
   speed=Math.max(30,Math.min(240,+localStorage.getItem(songSpeed())||p?.speed||focus.data.tempo))
   build()
   if(!events.length&&hand!==2){hand=2;build()}
   if(!events.length)return note('这段没有可练习的音符')
   stop();destroyPaper();if(run)togglePlay();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
   complete=false;held.clear();fails=total=at=0;clickOn=false;showKeys=true
-  if(!range&&p&&!p.done)at=Math.max(0,events.findIndex(x=>x.bar===p.bar&&x.t===p.t))
+  if(!range&&p&&!p.done)at=Math.max(0,events.findIndex(x=>x.bar===p.bar&&x.t===p.t*(focus.factor||1)))
   document.body.classList.add('studying');root.hidden=false
   const glyph=PracticeUI.icon
-  root.innerHTML='<div class="pnTop">'+btn(glyph('back'),'exit()','pnRound','aria-label="返回曲库"')+
+  root.innerHTML='<div class="pnTop">'+btn(glyph('back'),'exit()','pnRound',focus.builtIn?'aria-label="返回教材"':'aria-label="返回曲库"')+
     '<div class="pnTitle"><b>'+esc(focus.title)+'</b><small id="pnCount"></small></div>'+
     '<div class="pnActions">'+(focus.data.pages.length?btn(glyph('score'),'original()','pnRound','id="pnOriginal"'):'')+
     btn(glyph('keys'),'keys()','pnRound','id="pnKeyToggle" aria-label="收起键盘" aria-pressed="true"')+
@@ -923,13 +927,19 @@ const Library=(()=>{
  }
  function renderScore(panel,ev,bad,force){
   const a=focus.data.bars
+  if(focus.builtIn)$('#pnLayout').hidden=original
   const change=$('#pnOriginal')
   if(change){
    change.setAttribute('aria-label',original?'切换至练习谱':'切换至原谱')
    change.setAttribute('aria-pressed',String(original))
   }
+  if(focus.builtIn&&!original){
+   if(!paper)paper=Engraving.paper(panel,a,low,high,seek,fingers,hand)
+   paper.move(ev,bad,force)
+   return
+  }
   if(original&&linked){
-   if(!paper)paper=PracticeUI.paper(panel,a,low,high,pageImage,seek,fingers)
+   if(!paper)paper=PracticeUI.paper(panel,a,low,high,pageImage,seek,focus.builtIn?null:fingers,!!focus.builtIn)
    paper.move(ev,bad,force)
    return
   }
@@ -964,7 +974,7 @@ const Library=(()=>{
   const ev=events[at],a=focus.data.bars,k=$('#pnKeys'),panel=$('#pnMusic')
   $('#pnStart').textContent=complete?'再练':mode==='wait'?'听音':loadingPiano?'加载中':running?'暂停':'开始'
   $('#pnFill').style.width=100*(complete?1:at/events.length)+'%'
-  $('#pnCount').textContent=(complete?'完成':(ev.bar+1)+' / '+a.length+' 小节')+(total?' · '+pct(total-fails,total):'')+(!original&&focus.data.pages.length?' · 练习谱':'')
+  $('#pnCount').textContent=(complete?'完成':(ev.bar+1)+' / '+a.length+' 小节')+(total?' · '+pct(total-fails,total):'')+(!original&&!focus.builtIn&&focus.data.pages.length?' · 练习谱':'')
   if(complete){
    destroyPaper()
    panel.innerHTML='<div class="pnEmpty"><b>'+(mode==='demo'?'示范结束':'练习完成')+'</b>'+tag(total?'正确 '+(total-fails)+' / '+total+' 次':'已到选段结尾')+btn('再来一次','reset()','pnPrimary')+'</div>'
@@ -1055,7 +1065,7 @@ const Library=(()=>{
    const runId=++playRun
    running=loadingPiano=true;paint()
    try{
-    recital=Piano.recital(performanceScore(),hand===2,events.end/480)
+    recital=Piano.recital(performanceScore(),hand===2,events.end/480,!!focus.builtIn)
     await recital.ready(at)
    }
    catch{if(runId===playRun){stop();paint();Piano.failed()}return}

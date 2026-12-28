@@ -198,7 +198,7 @@ const Piano=(()=>{
 
  // Times are in quarter notes. The visual cursor and metronome always use the
  // original grid. Only this audio queue adds small, bounded offsets.
- function recital(events,duet,endBeat=Infinity){
+ function recital(events,duet,endBeat=Infinity,strict=false){
   const plan=pianoPhrasing(events,duet),voices=new Set()
   let space,cursor=0,prefetch=0,closed=false
   function warm(i,end){
@@ -222,6 +222,7 @@ const Piano=(()=>{
     const ev=plan[cursor++]
     for(const v of ev.notes){
      const style=pianoArticulation(v,unit)
+     if(strict)style.delay=0
      const remaining=(endBeat-ev.beat)*unit-style.delay
      if(style.length>remaining){
       style.length=Math.max(.035,remaining)
