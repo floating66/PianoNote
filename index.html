@@ -845,7 +845,7 @@ const drill=(()=>{
 </style>
 <script>
 const collection=[
- ['拜厄','钢琴基本教程','BEYER','Op. 101',106,'入门','11'],
+ ['拜厄','钢琴基本教程','BEYER','Op. 101',109,'入门','11'],
  ['车尔尼','钢琴初步教程','CZERNY','Op. 599',100,'入门','13'],
  ['哈农','钢琴练指法','HANON','60 Exercises',60,'技巧'],
  ['车尔尼','流畅练习曲','CZERNY','Op. 849',30,'技巧'],
@@ -865,8 +865,10 @@ function jacket(k){
 }
 let category='全部',keyword='',shelfY=0,browse=0,chosen=3
 const keyFor=(k,n)=>collection[k][6]+':'+n
-const sample=(k,n)=>!!data[keyFor(k,n)]
-const defaults=collection.map((_,k)=>k===0?3:1)
+const firstLesson=k=>k===0?50:1
+const printed=(k,n)=>k<=1&&n>=firstLesson(k)&&n<=collection[k][4]
+const sample=(k,n)=>printed(k,n)||!!data[keyFor(k,n)]
+const defaults=collection.map((_,k)=>firstLesson(k))
 const arrowIcon='<svg width="11" height="20" viewBox="0 0 12 22"><path d="M10 2L2 11L10 20" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 const usbGlyph='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V4m0 12-6-4V9m6 4 6-4V7"/><path fill="currentColor" d="M10 5l2-3 2 3zM16.5 4h3v3h-3z"/><circle fill="currentColor" cx="6" cy="8" r="1.35"/><circle fill="currentColor" cx="12" cy="20" r="2"/></svg>'
 const midiPreview=`<button class="midiOpen" aria-label="MIDI 连接钢琴" aria-haspopup="dialog" aria-controls="midiSheet" onclick="document.getElementById('midiSheet').showModal()">${usbGlyph}MIDI</button>
@@ -911,25 +913,27 @@ function pick(k,btn){
  ghost.querySelector('.jacket').animate([{transform:'perspective(500px) rotateY(0)'},{transform:'perspective(500px) rotateY(-158deg)'}],{duration:390,delay:100,fill:'forwards',easing:'ease-in-out'})
 }
 function directory(){
- const [a,t,l,o,count]=collection[browse],n=Object.keys(data).filter(x=>x.split(':')[0]===collection[browse][6]).length
+ chosen=Math.max(firstLesson(browse),chosen)
+ const [a,t,l,o,count]=collection[browse],first=firstLesson(browse),n=Object.keys(data).filter(x=>x.split(':')[0]===collection[browse][6]).length
  show(1,`<button class="returnLink" onclick="shelf(true)">${arrowIcon}教材书架</button>
- <span class="bookInfo">${jacket(browse)}<span><h1>${t}</h1><p>${a} · ${o}</p><span class="tagline ${n?'withSample':''}">${n?'蓝点标记可试弹的 '+n+' 条':'目录预览 · 暂无乐谱'}</span></span></span>
- <span class="sheetContent"><span class="indexLine"><h2>选曲</h2><select id="rangePick" aria-label="跳转曲号范围" onchange="turnTo(+this.value)">${series(Math.ceil(count/20),j=>`<option value="${j}">第 ${j*20+1}–${Math.min(count,j*20+20)} 条</option>`)}</select></span>
+ <span class="bookInfo">${jacket(browse)}<span><h1>${t}</h1><p>${a} · ${o}</p><span class="tagline ${n?'withSample':''}">${browse<2?'Peters 原谱 · 第 '+first+'–'+count+' 条':n?'蓝点标记可试弹的 '+n+' 条':'目录预览 · 暂无乐谱'}</span></span></span>
+ <span class="sheetContent"><span class="indexLine"><h2>选曲</h2><select id="rangePick" aria-label="跳转曲号范围" onchange="turnTo(+this.value)">${series(Math.ceil((count-first+1)/20),j=>`<option value="${j}">第 ${j*20+first}–${Math.min(count,j*20+first+19)} 条</option>`)}</select></span>
  <span id="indexBody"></span></span>`)
  drawIndex()
 }
-function turnTo(j){chosen=j*20+1;defaults[browse]=chosen;drawIndex()}
+function turnTo(j){chosen=j*20+firstLesson(browse);defaults[browse]=chosen;drawIndex()}
 function drawIndex(){
- const last=collection[browse][4],j=Math.floor((chosen-1)/20),max=Math.ceil(last/20),start=j*20+1,ok=sample(browse,chosen)
+ const last=collection[browse][4],first=firstLesson(browse),j=Math.floor((chosen-first)/20),max=Math.ceil((last-first+1)/20),start=j*20+first,ok=sample(browse,chosen)
  document.getElementById('rangePick').value=j
  document.getElementById('indexBody').innerHTML=`<span class="numbers">${series(Math.min(20,last-start+1),i=>{
  let n=start+i
  return `<button aria-label="第 ${n} 条${sample(browse,n)?' 可试弹':''}" aria-pressed="${n===chosen}" class="${sample(browse,n)?'ready ':''}${n===chosen?'chosen':''}" onclick="defaults[browse]=chosen=${n};drawIndex()">${n}</button>`})}</span>
- ${max>1?`<span class="turnPage"><button ${j===0?'disabled':''} onclick="turnTo(${j-1})">‹ 上一页</button><span>${j+1} / ${max}　共 ${last} 条</span><button ${j+1===max?'disabled':''} onclick="turnTo(${j+1})">下一页 ›</button></span>`:''}
- <span id="selection" aria-live="polite"><span><b>第 ${chosen} 条</b><span class="sub">${ok?(fullScores[keyFor(browse,chosen)]?'完整双行谱 · 可分手练习':'最高音片段 · 12 个音'):'仅目录 · 暂未收录乐谱'}</span></span>${ok?`<button onclick="startSelected()">${keyFor(browse,chosen)===id&&pos?'继续练习':'开始练习'}</button>`:'<button onclick="shelf(true)">返回书架</button>'}</span>`
+ ${max>1?`<span class="turnPage"><button ${j===0?'disabled':''} onclick="turnTo(${j-1})">‹ 上一页</button><span>${j+1} / ${max}　共 ${last-first+1} 条</span><button ${j+1===max?'disabled':''} onclick="turnTo(${j+1})">下一页 ›</button></span>`:''}
+ <span id="selection" aria-live="polite"><span><b>第 ${chosen} 条</b><span class="sub">${printed(browse,chosen)?'原谱 · 分手跟练 · 示范':ok?(fullScores[keyFor(browse,chosen)]?'完整双行谱 · 可分手练习':'最高音片段 · 12 个音'):'仅目录 · 暂未收录乐谱'}</span></span>${ok?`<button onclick="startSelected()">${printed(browse,chosen)?'打开原谱':keyFor(browse,chosen)===id&&pos?'继续练习':'开始练习'}</button>`:'<button onclick="shelf(true)">返回书架</button>'}</span>`
 }
 function startSelected(){
  if(!sample(browse,chosen))return
+ if(printed(browse,chosen))return Library.textbook(browse,chosen)
  const nextId=keyFor(browse,chosen)
  if(id!==nextId)pos=0
  book=browse;id=nextId;lesson()

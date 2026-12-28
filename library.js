@@ -816,7 +816,42 @@ const Library=(()=>{
   obj[focus.id]={bar:ev.bar,t:ev.t,hand,speed,done,when:Date.now(),errors:obj[focus.id]?.errors||{}}
   save('pn.progress',obj)
  }
+ const volumes=new Map()
+ async function textbook(k,n){
+  const el=$('#selection button')
+  if(!el||el.disabled)return
+  const file=['beyer.json','czerny.json'][k]
+  el.disabled=true;el.textContent='载入中…'
+  try{
+   if(!volumes.has(file))volumes.set(file,fetch(file).then(r=>{
+    if(!r.ok)throw Error(r.status)
+    return r.json()
+   }))
+   const data=(await volumes.get(file)).pieces[n]
+   if(!el.isConnected)return
+   if(!data?.bars?.length)throw Error('Missing exercise')
+   focus={builtIn:keyFor(k,n),id:'book-'+k+'-'+n,title:books[k]+' · 第 '+n+' 条',data:{...data,pages:[1]}}
+   printedPage()
+  }catch(e){
+   volumes.delete(file)
+   if(el.isConnected){el.disabled=false;el.textContent='重新载入'}
+   console.error(e)
+  }
+ }
+ function printedPage(){
+  const d=focus.data,p=progress()[focus.id]
+  show(1,`<button class="returnLink" onclick="directory()">${arrowIcon}曲目目录</button>
+   <h2>${esc(focus.title)}</h2>
+   <div style="display:flex;gap:10px;margin:14px 0">
+    <button class="pnPrimary" style="flex:2;margin:0;background:#0071e3;border-radius:14px;color:white;font-weight:600" onclick="Library.play()">${p&&!p.done?'继续练习 · 第 '+(p.bar+1)+' 小节':'开始练习'}</button>
+    <button style="flex:1;background:white;border-radius:15px;min-height:44px" onclick="Library.play(false,true)">示范</button>
+   </div>
+   ${[d.image,d.second].filter(Boolean).map((src,i)=>`${d.second?'<h3>'+(i?'伴奏':'学生声部')+'</h3>':''}
+    <div style="overflow:auto;border-radius:14px;background:white"><img alt="${i?'伴奏':'原谱'}" src="data:image/png;base64,${src}" style="display:block;width:100%;max-width:none" onclick="this.style.width=this.style.width==='100%'?'200%':'100%'"></div>`).join('')}
+   <p style="font-size:12px;color:#767680;text-align:center">Edition Peters · Ruthardt 编订 · 原谱识别</p>`)
+ }
  async function pageImage(i){
+  if(focus.builtIn)return new Blob([Uint8Array.from(atob(focus.data.image),c=>c.charCodeAt(0))],{type:'image/png'})
   const id=focus.id,k=id+'/'+i
   let blob=await cache(k)
   if(!blob){blob=await api('pieces/'+id+'/preview/'+i,'GET',null,true);await cache(k,blob)}
@@ -849,7 +884,7 @@ const Library=(()=>{
   build()
   if(!events.length&&hand!==2){hand=2;build()}
   if(!events.length)return note('这段没有可练习的音符')
-  stop();destroyPaper();if(run)togglePlay();leaveSession();begin('lib:'+focus.id)
+  stop();destroyPaper();if(run)togglePlay();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
   complete=false;held.clear();fails=total=at=0;clickOn=false;showKeys=true
   if(!range&&p&&!p.done)at=Math.max(0,events.findIndex(x=>x.bar===p.bar&&x.t===p.t))
   document.body.classList.add('studying');root.hidden=false
@@ -1035,7 +1070,7 @@ const Library=(()=>{
   step()
  }
  function reset(){
-  stop();complete=false;at=fails=total=0;held.clear();leaveSession();begin('lib:'+focus.id)
+  stop();complete=false;at=fails=total=0;held.clear();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
   delete $('#pnMusic').dataset.preview
   paint(-1,true);waitClick()
  }
@@ -1059,7 +1094,7 @@ const Library=(()=>{
  function exit(){
   fingers?.destroy();fingers=null
   PracticeUI.close();stop();destroyPaper();leaveSession();root.hidden=true;root.innerHTML=''
-  document.body.classList.remove('studying');detail(focus.id);sync()
+  document.body.classList.remove('studying');if(focus.builtIn)printedPage();else detail(focus.id);sync()
  }
  function originalView(){
   if(complete)return
@@ -1094,7 +1129,7 @@ const Library=(()=>{
  }
  else if(token)sync()
  window.addEventListener('pn-screen',()=>{if(waiting||$('#pnSync'))sync()})
- return {open,account,scan,stopScan,album,photo,refresh,detail,renderList,bar,shelf:()=>shelf(),backup,importBackup,upload,sync,resolveSync,historyList,historyFile,remove,source,rename,fav,exportData,
+ return {textbook,open,account,scan,stopScan,album,photo,refresh,detail,renderList,bar,shelf:()=>shelf(),backup,importBackup,upload,sync,resolveSync,historyList,historyFile,remove,source,rename,fav,exportData,
   journalUI:true,mergeRecords:true,title:uid=>esc(read('pn.titles')[uid]||'我的曲目'),status:()=>esc(status()),
   logout(){if(confirm('断开后仍保留这台设备上的本地数据。')){disconnect();account()}},
   undoRestore(){if(confirm('还原上次替换前的记录？'))restore(read('pn.previous'))},
