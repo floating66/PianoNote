@@ -784,6 +784,25 @@ const drill=(()=>{
 #query{appearance:auto;background:none;border:none;width:100%;height:100%;margin:0;padding:0;outline:none;font:15px inherit;font-size:15px;cursor:text;min-width:0}
 #query:before{display:none}
 .searchBar:focus-within{box-shadow:0 0 0 2px #087afa73}
+.shelfTools{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.shelfTools .searchBar{flex:1;min-width:0;margin:0;height:42px}
+.shelfTools svg{flex:none}
+.midiOpen{display:flex;align-items:center;justify-content:center;gap:5px;height:42px;padding:0 14px 0 11px;border:1px solid #fff;border-radius:24px;background:#fff;color:#066fe7;font-size:14px;font-weight:600;box-shadow:0 2px 9px #223b6410}
+#midiSheet{width:min(100%,418px);max-width:100%;max-height:94dvh;margin:auto auto 0;border:0;border-radius:26px 26px 0 0;background:#f2f2f7;color:#1c1c21;padding:0 18px max(32px,env(safe-area-inset-bottom));overscroll-behavior:contain;box-shadow:0 -8px 35px #101a3312}
+#midiSheet::backdrop{background:#0a102433}
+#midiSheet form{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;position:sticky;top:0;background:#f2f2f7;padding:16px 0}
+#midiSheet form b{grid-column:2;font-size:17px}
+#midiSheet form button{justify-self:end;background:white;font-weight:600;border-radius:22px;height:40px;padding:0 15px;font-size:15px}
+#midiSheet h2{margin:20px 14px 9px;font-size:18px}
+#midiSheet h3{margin:24px 14px 8px;font-size:14px;color:#666671}
+#midiSheet p{font-size:15px;line-height:1.6;margin:0 14px;color:#42424a}
+.midiGroup{background:white;border-radius:20px;display:block;padding:0 16px}
+.midiGroup>span,.midiGroup button{min-height:52px;display:flex;align-items:center;gap:12px;font-size:15px}
+.midiGroup button{width:100%;padding:0;color:#74747e;opacity:1;border-top:1px solid #ededf2;cursor:default;transform:none}
+.midiGroup>span>b{font-weight:500;color:#696975;margin-left:auto;font-size:13px;background:#f2f3f8;padding:4px 10px;border-radius:20px}
+.midiGroup svg{color:#787884}
+@media(max-width:365px){.shelfTools{gap:7px}.shelfTools .searchBar{padding:0 8px;gap:5px}.midiOpen{padding:0 10px}.shelfTools #query::placeholder{font-size:13px}}
+@media(min-width:501px){#midiSheet{margin:auto;border-radius:26px}}
 .filters{display:flex;gap:7px;margin:0 0 23px}
 .filters button{font-size:13px;padding:7px 12px;border-radius:29px;color:#5e606a;background:#ececf1;white-space:nowrap}
 .filters button[aria-pressed=true]{background:#1479ef;color:white;font-weight:600}
@@ -849,10 +868,24 @@ const keyFor=(k,n)=>collection[k][6]+':'+n
 const sample=(k,n)=>!!data[keyFor(k,n)]
 const defaults=collection.map((_,k)=>k===0?3:1)
 const arrowIcon='<svg width="11" height="20" viewBox="0 0 12 22"><path d="M10 2L2 11L10 20" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+const usbGlyph='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V4m0 12-6-4V9m6 4 6-4V7"/><path fill="currentColor" d="M10 5l2-3 2 3zM16.5 4h3v3h-3z"/><circle fill="currentColor" cx="6" cy="8" r="1.35"/><circle fill="currentColor" cx="12" cy="20" r="2"/></svg>'
+const midiPreview=`<button class="midiOpen" aria-label="MIDI 连接钢琴" aria-haspopup="dialog" aria-controls="midiSheet" onclick="document.getElementById('midiSheet').showModal()">${usbGlyph}MIDI</button>
+ <dialog id="midiSheet" aria-labelledby="midiTitle">
+  <form method="dialog"><b id="midiTitle">连接钢琴</b><button autofocus>完成</button></form>
+  <h2>MIDI 是什么？</h2>
+  <p>MIDI 可以把你按下的琴键、力度和时间传给 PianoNote，方便跟练时对照乐谱。</p>
+  <h3>输入设备</h3>
+  <span class="midiGroup"><span>MIDI 连接<b>暂未开放</b></span>
+   <button disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m5 7 13 10-6 5V2l6 5L5 17"/></svg>连接蓝牙 MIDI</button>
+   <button disabled>${usbGlyph}检测 USB 设备</button>
+  </span>
+  <h3>试弹</h3>
+  <span class="midiGroup"><span>中央 C（c¹）<b>—</b></span></span>
+ </dialog>`
 function shelf(restore=false){
  show(1,`${Library.bar()}
  ${pos?'<button onclick="lesson()" style="font-size:14px;padding:0 0 16px">继续练习 · '+books[book]+' 第 '+id.split(':')[1]+' 条　›</button>':''}
- <label class="searchBar"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13L18 18" stroke-linecap="round"/></svg><input type="search" id="query" placeholder="搜索教材、作者或作品号" aria-label="搜索教材" oninput="keyword=this.value;listBooks()"></label>
+ <span class="shelfTools"><label class="searchBar"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13L18 18" stroke-linecap="round"/></svg><input type="search" id="query" placeholder="搜索教材、作者或作品号" aria-label="搜索教材" oninput="keyword=this.value;listBooks()"></label>${midiPreview}</span>
  <span class="filters">${['全部','入门','技巧','复调'].map(c=>`<button onclick="category='${c}';listBooks()">${c}</button>`).join('')}<span id="totalBooks"></span></span><span id="shelfGrid"></span>`)
  document.getElementById('query').value=keyword;listBooks();if(restore)page.scrollTop=shelfY
 }
