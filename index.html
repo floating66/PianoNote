@@ -380,7 +380,20 @@ const practiceStats=(()=>{
   ${data.sort((a,b)=>a[1].solo/a[1].n-b[1].solo/b[1].n).map(([tag,r])=>`<span class="topicGrid"><span>${tag.replace(/[<>&]/g,'')}</span><span>${r.solo}/${r.n}</span><span>${pct(r.correct,r.n)}</span><span>${seconds(r.elapsed,r.n)}</span></span>`).join('')}
   </span>`
  }
- return {pause,start,add,html,reset(value){pause();rows=value||{}}}
+ function baseline(tags){
+  let n=0,solo=0
+  for(const day of Object.keys(rows).sort().reverse()){
+   for(const tag of tags){
+    const r=rows[day][tag]
+    if(!r?.n)continue
+    const take=Math.min(20-n,r.n)
+    n+=take;solo+=take*(r.solo||0)/r.n
+   }
+   if(n===20)break
+  }
+  return {n,solo}
+ }
+ return {pause,start,add,html,baseline,reset(value){pause();rows=value||{}}}
 })()
 
 const drill=(()=>{
@@ -401,34 +414,192 @@ const drill=(()=>{
   let p={o,l,a},n=midi(p)
   if(n>=23&&n<=106&&o<=6&&(o>0||l>=5))pool.push(p)
  }
+ // Only recent first submissions affect selection. Keep lifetime statistics separately.
+ const tracks=['read0','read1','step1','step2','theory']
+ const track=x=>x.type==='read'?'read'+x.bass:x.type==='step'?'step'+x.d:'theory'
+ const alteration=x=>x.a||x.p?.a||0
+ function skill(x){
+  if(x.type==='read')return x.j+':'+alteration(x)
+  if(x.type==='step')return x.p.l+':'+x.p.a
+  return x.type+':'+(x.key||x.n||'')
+ }
+ function seedLearning(){
+  // Legacy aggregates can indicate familiarity, but cannot identify individual mistakes.
+  const tags=[['高音谱表'],['低音谱表'],['半音上下行'],['全音上下行'],['调号与音级','G 大调音阶','F 大调音阶','C 大调音阶']]
+  return Object.fromEntries(tracks.map((key,i)=>[key,{prior:practiceStats.baseline(tags[i]),recent:[]}]))
+ }
+ function mergeLearning(left,right){
+  if(!left||!right)return left||right
+  return Object.fromEntries(tracks.map(k=>{
+   const a=left[k],b=right[k]
+   const recent=[...new Map([...a.recent,...b.recent].map(r=>[r.id,r])).values()]
+    .sort((x,y)=>x.id.localeCompare(y.id)).slice(-64)
+   return [k,{prior:a.prior.n>b.prior.n?a.prior:b.prior,recent}]
+  }))
+ }
+ function learn(x,g,good){
+  if(!['read','step','scale','degree'].includes(x.type))return
+  const rows=state.learning[track(x)].recent
+  const row={id:Date.now()+'-'+Math.random().toString(36).slice(2),skill:skill(x),a:alteration(x),
+   ok:good&&!g.assist,hint:!!g.assist,stars:g.stars,ms:Math.round(g.spent||0)}
+  if(x.type==='read'&&!good)row.confused=g.values[0]
+  rows.push(row)
+  if(rows.length>64)rows.shift()
+ }
+ function stats(key){
+  const {prior,recent}=state.learning[key]
+  const natural=recent.filter(r=>!r.a).slice(-16),changed=recent.filter(r=>r.a).slice(-12)
+  const count=key==='theory'?3:key.startsWith('step')?6:10
+  const base=Math.min(prior.n,Math.max(0,count-natural.length))
+  const n=base+natural.length
+  const ratio=(natural.filter(r=>r.ok).length+base*prior.solo/(prior.n||1))/(n||1)
+  // Promote on independent answers. A slip lowers the quota before introducing more signs.
+  let level=0
+  if(n>=count&&ratio>=.8){
+   level=1
+   const correct=changed.filter(r=>r.ok)
+   if(changed.length>=4&&correct.length/changed.length>=.8&&new Set(correct.map(r=>r.a)).size===2)
+    level=changed.length>=10&&correct.length/changed.length>=.9?3:2
+  }
+  return {prior,recent,n,ratio,level}
+ }
+ function difficulty(rows){
+  if(!rows.length)return 0
+  const latest=rows.slice(-5).reverse()
+  let score=0
+  for(const [i,r] of latest.entries()){
+   score+=Math.pow(.55,i)*((r.ok?0:r.hint?2:3)+r.stars*.7)
+   if(i===0&&r.ok&&!r.stars&&latest[1]?.ok)score-=.6
+  }
+  return score
+ }
+ function priority(key,x){
+  const all=state.learning[key].recent
+  const matches=all.filter(r=>r.skill===skill(x))
+  const speed=all.filter(r=>r.ok&&r.ms>=300&&r.ms<=60000).map(r=>r.ms).sort((a,b)=>a-b)
+  const median=speed[Math.floor(speed.length/2)]
+  const last=matches.at(-1)
+  // Speed only breaks ties against one's own typical time. Ignore long interruptions.
+  const slow=speed.length>=6&&last?.ok&&last.ms<60000&&last.ms>1.6*median
+  const confused=x.type==='read'&&all.slice(-12).some(r=>r.confused===x.n)
+  return {newSkill:!last,weight:Math.max(.3,1+difficulty(matches)+(slow ? .8 : 0)+(confused?1:0))}
+ }
+ function weighted(list){
+  let r=Math.random()*list.reduce((s,c)=>s+c.weight,0)
+  return (list.find(c=>(r-=c.weight)<=0)||list.at(-1)).x
+ }
+ // Without replacement: reserve due work, then vary weak, unseen and familiar skills.
+ function select(candidates,limit,unique,reviewLimit=0){
+  if(limit<=0||!candidates.length)return []
+  const out=[],used=new Set(),allowed=new Map(candidates.map(x=>[ident(x),x]))
+  const put=x=>{out.push(x);used.add(unique(x))}
+  for(const r of due()){
+   if(out.length>=Math.min(reviewLimit,limit))break
+   const x=allowed.get(ident(r.x))
+   if(x&&!used.has(unique(x)))put(x)
+  }
+  const ranked=candidates.map(x=>({x,...priority(track(x),x)}))
+  const today=dayKey()
+  while(out.length<limit){
+   const pool=ranked.filter(c=>!used.has(unique(c.x)))
+   if(!pool.length)break
+   const ready=pool.filter(c=>(state.review[ident(c.x)]?.due||'')<=today)
+   const choices=ready.length?ready:pool
+   const varied=choices.filter(c=>!out.some(x=>skill(x)===skill(c.x)))
+   const eligible=varied.length?varied:choices
+   const roll=Math.random()
+   const subset=eligible.filter(c=>roll<.57?c.weight>1:roll<.86?c.newSkill:!c.newSkill&&c.weight<=1)
+   put(weighted(subset.length?subset:eligible))
+  }
+  return out
+ }
+ // First F-sharp / B-flat, then C-sharp / E-flat, finally the other black keys.
+ function allowedSign(l,a,level){
+  if(!a)return true
+  const order=a>0?'FCGDA':'BEADG'
+  return order.slice(0,[0,1,2,5][level]).includes(letters[l])
+ }
+ function altered(candidates,limit,unique){
+  if(!limit||!candidates.length)return []
+  const last=state.learning[track(candidates[0])].recent.filter(r=>r.a).at(-1)
+  let sign=last?-last.a:random([1,-1])
+  const out=[]
+  const reviews=due()
+  for(let i=0;i<limit;i++){
+   const options=candidates.filter(x=>!out.some(y=>unique(y)===unique(x)))
+   const preferred=options.filter(x=>alteration(x)===sign)
+   // A due accidental takes precedence over alternating signs.
+   const review=reviews.find(r=>options.some(x=>ident(x)===ident(r.x)))
+   const [x]=select(review||!preferred.length?options:preferred,1,unique,1)
+   if(x){out.push(x);sign=-alteration(x)}
+  }
+  return out
+ }
  function steps(){
-  let used=new Set(),out=[]
-  for(let d of [1,2]){
-   for(let i=0;i<6;i++){
-    const candidates=pool.filter(p=>!used.has(midi(p))&&[
-     p.o<3&&p.l===6&&p.a===0,
-     p.o===1&&p.a!==0,
-     [2,3].includes(p.o)&&[2,3].includes(p.l)&&p.a===0,
-     p.o===3&&p.a!==0,
-     p.o===4&&[0,6].includes(p.l),
-     p.o===5&&p.a!==0
-    ][i])
-    const p=random(candidates);used.add(midi(p));out.push({m:1,type:'step',p,d})
-   }
+  const used=new Set(),out=[],unique=x=>midi(x.p)
+  for(const d of shuffle([1,2])){
+   const {level}=stats('step'+d)
+   const radius=Math.min(level,2)
+   const options=pool.filter(p=>p.o>=3-radius&&p.o<=4+radius&&!used.has(midi(p))&&allowedSign(p.l,p.a,level))
+    .map(p=>({m:1,type:'step',p,d}))
+   const changes=altered(options.filter(x=>x.p.a),level,unique)
+   const natural=select(options.filter(x=>!x.p.a),6-changes.length,unique,2)
+   for(const x of changes.concat(natural)){out.push(x);used.add(unique(x))}
   }
   return shuffle(out)
  }
+ function readQuestion(bass,j,a){
+  const z=(bass?18:30)+j
+  const x={m:0,type:'read',bass,j,n:12*(Math.floor(z/7)+1)+nat[z%7]+a}
+  if(a)x.a=a
+  return x
+ }
  function reading(previous=[]){
-  return shuffle([0,1].flatMap(bass=>{
-   const used=previous.filter(q=>q.bass===bass).map(q=>q.j)
-   const take=(list,k)=>shuffle(list.filter(j=>!used.includes(j))).slice(0,k-list.filter(j=>used.includes(j)).length)
-   const indexes=[...take([0,2,4,6,8],4),...take([1,3,5,7],4),...take([-2,-1,9,10],2)]
-   return indexes.map(j=>{let z=(bass?18:30)+j;return {m:0,type:'read',bass,j,n:12*(Math.floor(z/7)+1)+nat[z%7]}})
-  }))
+  const profiles=[stats('read0'),stats('read1')]
+  const delta=profiles[1].ratio-profiles[0].ratio
+  const shift=!previous.length&&profiles.every(p=>p.n>=8)?Math.max(-2,Math.min(2,Math.round(delta*5))):0
+  const out=profiles.flatMap(({level},bass)=>{
+   const used=previous.filter(x=>x.bass===bass).map(x=>x.j)
+   const count=10+(bass?-shift:shift)-used.length
+   const positions=Array.from({length:13},(_,i)=>i-2).filter(j=>!used.includes(j))
+   const marked=positions.flatMap(j=>[-1,1].filter(a=>allowedSign(((bass?18:30)+j)%7,a,level)).map(a=>readQuestion(bass,j,a)))
+   const unique=x=>x.j
+   const reserved=due().map(r=>r.x).filter(x=>x.type==='read'&&x.bass===bass&&!x.a).slice(0,3)
+   const free=marked.filter(x=>!reserved.some(y=>y.j===x.j))
+   const changes=previous.length?[]:altered(free,level,unique)
+   const plain=positions.filter(j=>!changes.some(x=>x.j===j)).map(j=>readQuestion(bass,j,0))
+   const natural=select(plain,count-changes.length,unique,3)
+   return natural.concat(changes)
+  })
+  const mixed=shuffle(out)
+  // Avoid putting two new signs or the same sounding key back-to-back when possible.
+  for(let i=1;i<mixed.length;i++){
+   const ok=x=>mixed[i-1].n!==x.n&&!(mixed[i-1].a&&x.a)
+   if(ok(mixed[i]))continue
+   const j=mixed.findIndex((x,j)=>j>i&&ok(x))
+   if(j>i)[mixed[i],mixed[j]]=[mixed[j],mixed[i]]
+  }
+  return mixed
  }
  function majors(){
-  const [a,b]=shuffle(['G','F'])
-  return [{m:2,type:'scale',key:a,slots:[1,2,3,4,5,6]},{m:2,type:'scale',key:b,slots:[b==='F'?3:6,...shuffle([1,2,3,4,5,6].filter(n=>n!==(b==='F'?3:6))).slice(0,3)].sort()},{m:2,type:'degree',key:random(['G','F','C'])}]
+  const {level,recent,prior}=stats('theory')
+  const mastered=key=>recent.filter(r=>r.skill.endsWith(':'+key)&&r.ok).length>=2
+  const keys=!level?['C']:mastered('G')||prior.solo>=5?['C','G','F']:['C','G']
+  const options=[]
+  for(const key of keys){
+   options.push({m:2,type:'degree',key})
+   for(const slots of [[1,2,3,4,5,6],[1,3,6],[2,3,5,6]])options.push({m:2,type:'scale',key,slots})
+  }
+  const overdue=due().find(({x})=>['degree','scale'].includes(x.type)&&keys.includes(x.key))
+  const out=overdue?[overdue.x]:[]
+  for(const type of ['scale','degree','scale']){
+   if(out.length===3)break
+   if(type==='degree'&&out.some(x=>x.type==='degree'))continue
+   const available=options.filter(x=>x.type===type&&!out.some(y=>ident(y)===ident(x)))
+   const fresh=available.filter(x=>!out.some(y=>y.key===x.key))
+   out.push(...select(fresh.length?fresh:available,1,ident))
+  }
+  return shuffle(out)
  }
  function intervals(){
   const kinds={3:'小三度',4:'大三度',5:'纯四度',7:'纯五度'},list=[]
@@ -447,9 +618,11 @@ const drill=(()=>{
  function save(){try{localStorage.setItem(KEY,JSON.stringify(state));window.dispatchEvent(new Event('pn-record'))}catch{saveFail=true}}
  function load(){
   if(!state){try{state=JSON.parse(localStorage.getItem(KEY))}catch{}}
-  if(state?.date!==dayKey()){
+  if(!state?.learning)state={...state,learning:seedLearning()}
+  if(state.date!==dayKey()){
    kind='daily'
-   state={date:dayKey(),review:state?.review||{},daily:[group(reading()),group(steps()),group(majors())],extras:{}}
+   state={date:dayKey(),learning:state.learning,review:state.review||{},extras:{}}
+   state.daily=[group(reading()),group(steps()),group(majors())]
    save()
   }
   // Extend in-progress 12-question sessions without regrading earlier answers.
@@ -457,7 +630,13 @@ const drill=(()=>{
    if(g?.items.length===12){g.items.push(...reading(g.items));save()}
   }
  }
- const ident=x=>JSON.stringify({...x,opts:undefined})
+ // Restore the original key order after a JSONB round trip, including legacy review IDs.
+ function ident(x){
+  const {m,type,bass,j,n,a,p,d,key,slots,n2,correct,text,why}=x
+  const ordered=type==='read'?{m,type,bass,j,n,a}:type==='step'?{m,type,p:{o:p.o,l:p.l,a:p.a},d}:
+   type==='interval'?{m,type,n,n2,d,correct}:type==='choice'?{m,type,text,correct,why}:{m,type,key,slots,n}
+  return JSON.stringify(ordered)
+ }
  const due=()=>Object.values(state.review).filter(r=>r.due<=dayKey()).sort((a,b)=>a.due.localeCompare(b.due)||b.weight-a.weight)
  const current=()=>kind==='daily'?state.daily[which]:kind==='more'?state.extras[which]:state.recap
  const currentQ=()=>current()?.items[current().i]
@@ -473,6 +652,7 @@ const drill=(()=>{
   if(k==='more'&&!state.extras[which])state.extras[which]=extra(which)
   if(k==='review'){
    if(!state.recap||state.recap.i===state.recap.items.length)state.recap=group(due().slice(0,12).map(r=>r.x))
+   else skipReviewed()
   }
   save();resetPad();draw()
  }
@@ -482,7 +662,7 @@ const drill=(()=>{
   const ledger=[]
   for(let k=-2;k>=x.j;k-=2)ledger.push(98-k*6)
   for(let k=10;k<=x.j;k+=2)ledger.push(98-k*6)
-  const accidental=x.sharp?`<g transform="translate(155 ${y})" stroke="#171a20"><path d="M-3-11V13M3-13V11" stroke-width="1.6"/><path d="M-6-3L6-6M-6 6L6 3" stroke-width="3"/></g>`:''
+  const accidental=x.a===-1?`<g transform="translate(155 ${y})" fill="#171a20"><path d="M-3-16h1.7V-2Q6-8 6-1Q6 3-3 8ZM-1.3 5Q4.5.5 2-2Q.5-3-1.3 0Z" fill-rule="evenodd"/></g>`:x.sharp||x.a===1?`<g transform="translate(155 ${y})" stroke="#171a20"><path d="M-3-11V13M3-13V11" stroke-width="1.6"/><path d="M-6-3L6-6M-6 6L6 3" stroke-width="3"/></g>`:''
   return '<svg viewBox="0 '+Math.min(10,y-10)+' 320 '+(Math.max(133,y+12)-Math.min(10,y-10))+'">' +[50,62,74,86,98].map(h=>'<path stroke="#818894" d="M0 '+h+'H320"/>').join('')+clef+(x.blank?'':accidental+ledger.map(t=>'<path d="M166 '+t+'h28" stroke="#181a20" stroke-width="1.7"/>').join('')+'<ellipse cx="180" cy="'+y+'" rx="8" ry="5.5" fill="#171a20" transform="rotate(-20 180 '+y+')"/><path d="M'+(y<=74?173:187)+' '+y+'v'+(y<=74?33:-33)+'" stroke="#171a20" stroke-width="2"/>')+'</svg>'
  }
  function solution(x){
@@ -497,6 +677,7 @@ const drill=(()=>{
  function display(v,x){
   if(v==null)return '—'
   if(x.type==='step')return typeof v==='object'?label(v):label(pickTone(v,x.p.a<0))
+  if(x.type==='read'&&x.a===-1)return label(pickTone(v,true))
   if(x.type==='read'||x.type==='chord')return nameOf(v)
   return v
  }
@@ -515,14 +696,14 @@ const drill=(()=>{
    }
   }else if(x.type==='read'){
    const j=x.j
-   why=(x.bass?'低音谱表':'高音谱表')+'的'+(j===-2?'下加一线':j===-1?'下加一间':j===9?'上加一间':j===10?'上加一线':'第 '+(Math.floor(j/2)+1)+(j%2?' 间':' 线'))+'是 '+nameOf(x.n)+'（'+groups[Math.floor(x.n/12)-1]+'）。'
+   why=(x.bass?'低音谱表':'高音谱表')+'的'+(j===-2?'下加一线':j===-1?'下加一间':j===9?'上加一间':j===10?'上加一线':'第 '+(Math.floor(j/2)+1)+(j%2?' 间':' 线'))+(x.a?'的音'+(x.a>0?'升':'降')+'半音后':'')+'是 '+display(x.n,x)+'（'+groups[Math.floor(x.n/12)-1]+'）。'
   }else if(x.type==='interval')why='从起音到终音，相距 '+x.d+' 个半音，按谱面字母距离判断为'+x.correct+'。'
   else if(x.type==='chord')why='从根音起，上方 4 个半音是三音，上方 7 个半音是五音。'
   else if(x.type==='choice')why=x.why
   else why=x.key+' 大调'+(x.key==='G'?'要把 F 写成 ♯F，不能用 ♭G 替代。':x.key==='F'?'要把 B 写成 ♭B，不能用 ♯A 替代。':'没有升降号。')+'大调各级的字母要依次排列。'
   if(result&&x.type==='step'&&g.values.some((p,i)=>label(p)!==ans[i]))why='你写的是等音，音高正确。'+why
   const detail=x.type==='chord'?ans.join(' + '):x.type==='step'?'下方 '+ans[0]+'　上方 '+ans[1]:x.type==='scale'?scale(x.key).map(pitchClass).join(' · '):x.type==='degree'?'调号 '+ans[0]+'　Ⅲ '+ans[1]+'　Ⅶ '+ans[2]:ans[0]
-  return `<span class="explain ${result?'yes':'no'}"><b>${result?(g.assist?'提示后答对':'独立答对'):'再看一下'}　${detail}</b><span>${why}</span>${x.type==='read'?`<span class="replay">${!result?`<button onclick="soundNote(${g.values[0]})">听我的音 · ${nameOf(g.values[0])}</button>`:''}<button onclick="soundNote(${x.n})">听正确音 · ${nameOf(x.n)}</button></span>`:''}${!result&&['step','chord','interval'].includes(x.type)?keyboardMini(x.type==='step'?[...s,midi(x.p)]:x.type==='interval'?[x.n,x.n2]:s):''}${(!result||g.stars||g.assist)&&state.review[ident(x)]?'<span>已加入复习 · '+state.review[ident(x)].due.slice(5)+'</span>':''}</span><button class="action" onclick="drill.next()">${g.i===g.items.length-1?'查看结果':'下一题'}</button>`
+  return `<span class="explain ${result?'yes':'no'}"><b>${result?(g.assist?'提示后答对':'独立答对'):'再看一下'}　${detail}</b><span>${why}</span>${x.type==='read'?`<span class="replay">${!result?`<button onclick="soundNote(${g.values[0]})">听我的音 · ${display(g.values[0],x)}</button>`:''}<button onclick="soundNote(${x.n})">听正确音 · ${display(x.n,x)}</button></span>`:''}${!result&&['step','chord','interval'].includes(x.type)?keyboardMini(x.type==='step'?[...s,midi(x.p)]:x.type==='interval'?[x.n,x.n2]:s):''}${(!result||g.stars||g.assist)&&state.review[ident(x)]?'<span>已加入复习 · '+state.review[ident(x)].due.slice(5)+'</span>':''}</span><button class="action" onclick="drill.next()">${g.i===g.items.length-1?'查看结果':'下一题'}</button>`
  }
  function slot(i,x){
   const g=current(),v=g.values[i]
@@ -535,7 +716,8 @@ const drill=(()=>{
    return shuffle([s,...all.slice(0,3)]).map(v=>pickTone(v,x.p.a<0))
   }
   if(x.type==='read'){
-   let near=[...page.querySelectorAll('.keys button:not(.black)')].map(el=>Number(el.getAttribute('onclick').match(/\d+/)[0])).filter(n=>n!==s)
+   const start=12*(targetOct(x)+1)
+   const near=Array.from({length:13},(_,i)=>start+i).filter(n=>n!==s&&(!x.a?nat.includes(n%12):!nat.includes(n%12)||Math.abs(n-s)===1))
    return shuffle([s,...shuffle(near).slice(0,3)])
   }
   if(x.type==='degree'&&i===0)return shuffle(['♯F','♭B','无','♯C'])
@@ -593,7 +775,13 @@ const drill=(()=>{
   else if(g.values.length<3)g.values.push(n)
   g.values.sort((a,b)=>a-b);save();draw()
  }
- function resumeTimer(){if(!listening&&page.classList.contains('dailyPage')&&!reader.visible&&state)practiceStats.start(current())}
+ function rules(){
+  const dialog=document.getElementById('drillRules')
+  practiceStats.pause()
+  dialog.addEventListener('close',resumeTimer,{once:true})
+  dialog.showModal()
+ }
+ function resumeTimer(){if(!listening&&!document.getElementById('drillRules')?.open&&page.classList.contains('dailyPage')&&!reader.visible&&state)practiceStats.start(current())}
  document.addEventListener('visibilitychange',()=>{if(document.hidden){practiceStats.pause();if(state)save()}else resumeTimer()})
  window.addEventListener('pagehide',()=>{practiceStats.pause();if(state)save()})
 
@@ -626,8 +814,8 @@ const drill=(()=>{
   const g=current(),show=showNames||g.graded,start=12*(readOct+1)
   const key=(n,i,black=false)=>{
    const selected=g.graded?(n===x.n?' goodKey':n===g.values[0]?' missedKey':''):''
-   const text=show||n===60?pretty(nameOf(n)):''
-   return `<button data-tone="${n}" class="${black?'black':'whiteKey'}${selected}" aria-label="${nameOf(n)}" ${black?'style="left:'+((i+1)*12.5-3.8)+'%;width:7.6%"':''} onclick="${g.graded?'soundNote':'answer'}(${n})"><span>${text}</span></button>`
+   const text=show||n===60?pretty(display(n,x)):''
+   return `<button data-tone="${n}" class="${black?'black':'whiteKey'}${selected}" aria-label="${display(n,x)}" ${black?'style="left:'+((i+1)*12.5-3.8)+'%;width:7.6%"':''} onclick="${g.graded?'soundNote':'answer'}(${n})"><span>${text}</span></button>`
   }
   const keys=[...nat,12].map((v,i)=>key(start+v,i)+([0,1,3,4,5].includes(i)?key(start+v+1,i,true):'')).join('')
   return `<div class="readBoard${g.graded?' answered':''}">
@@ -682,14 +870,36 @@ const drill=(()=>{
    <label class="drillKind">${kind==='daily'?'练习':kind==='more'?'加练':'复习'}<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3 6l5 5 5-5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" fill="none"/></svg>
    <select aria-label="练习模式" onchange="drill.kind(this.value)">${menus.map(([v,text])=>`<option value="${v}" ${kind===v?'selected':''}>${text}</option>`).join('')}</select></label>
    <span class="todayCount" role="status"><svg viewBox="0 0 28 28" width="28" height="28" fill="none" stroke-width="3" aria-hidden="true">${ring}</svg>今日 ${total}/${limit}</span>
-   <button class="ruleInfo" aria-label="出题规则与星标" aria-haspopup="dialog" onclick="document.getElementById('drillRules').showModal()"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.3"/><path d="M12 10.7v5.7" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.1" stroke="none" fill="currentColor"/></svg></button>
+   <button class="ruleInfo" aria-label="出题规则与星标" aria-haspopup="dialog" onclick="drill.rules()"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="9.3"/><path d="M12 10.7v5.7" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.1" stroke="none" fill="currentColor"/></svg></button>
    </div><div class="practiceSegments" role="group" aria-label="今日练习进度">${['识谱','音程','乐理'].map((label,i)=>`<button aria-pressed="${i===m}" onclick="drill.tab(${i})">${label} ${done(state.daily[i])}/${state.daily[i].items.length}</button>`).join('')}</div>`
  }
- const help=`<dialog id="drillRules" aria-labelledby="rulesTitle">
+ function insights(){
+  const stages=['自然音','加 ♯F、♭B','加 ♯C、♭E','混合升降号']
+  const labels=['高音谱表','低音谱表','半音','全音','大调与音级']
+  const topics=tracks.map((k,i)=>{
+   const {recent,level}=stats(k)
+   const rows=recent.slice(-12)
+   const solo=rows.filter(r=>r.ok).length
+   return {name:labels[i],level,rows,solo,weight:difficulty(rows)}
+  })
+  const weak=topics.filter(t=>t.rows.length>=3&&t.weight>0).sort((a,b)=>b.weight-a.weight)[0]
+  let summary=weak?'<br>重点练习 · '+weak.name+'，最近 '+weak.rows.length+' 题独立答对 '+weak.solo+' 题。':''
+  if(weak&&topics.indexOf(weak)<2){
+   const miss=weak.rows.findLast(r=>r.confused&&weak.rows.filter(t=>t.skill===r.skill&&t.confused===r.confused).length>=2)
+   if(miss){
+    const [j,a]=miss.skill.split(':').map(Number)
+    const x=readQuestion(topics.indexOf(weak),j,a)
+    summary+='<br>易混音 · '+display(x.n,x)+' 和 '+display(miss.confused,x)
+   }
+  }
+  return topics.slice(0,2).map(t=>t.name+' · '+stages[t.level]).join('<br>')+summary
+ }
+ const help=()=>`<dialog id="drillRules" aria-labelledby="rulesTitle">
   <div><strong id="rulesTitle">出题规则与星标</strong><button onclick="this.closest('dialog').close()">完成</button></div>
-  <p><b>今日练习</b>识谱 20 题，高低音谱表各 10 题。音程 12 题，练习半音和全音。乐理 3 题，练习大调和音级。</p>
+  <p><b>下组识谱</b>${insights()}</p>
+  <p><b>今日练习</b>识谱 20 题、音程 12 题、乐理 3 题。按独立答题表现分配题目，优先复习薄弱点。高低音谱表各自达标后逐步加入升降号。</p>
   <p><b>作答</b>识谱点键即答，中央 C 标为 c¹。左右滑动键盘切换音组。音程按音高判分，大调按拼写判分。每题只计第一次提交，全部填对才算正确。使用提示后单独统计。</p>
-  <p><b>标记与复习</b>点一次 ★ 表示需要推导，点两次 ★★ 表示反复思考，再点取消。错题、提示题和星标题明天复习，独立答对后隔 3 天、7 天再练。</p>
+  <p><b>标记与复习</b>点一次 ★ 表示需要推导，点两次 ★★ 表示反复思考，再点取消。错题、提示题和星标题次日到期，独立答对后隔 3 天、7 天再练。部分到期题会编入今日练习。</p>
   <p><b>加练</b>点左上角标题切换加练和复习。加练、复习和自由试听不计入今日进度。</p>
  </dialog>`
 
@@ -702,11 +912,11 @@ const drill=(()=>{
   if(!x){
    const count=g.items.length,upcoming=Object.values(state.review).map(a=>a.due).sort()[0]
    const nextModule=state.daily.findIndex(z=>z.i<z.items.length)
-   body=`<span class="summaryBox"><b>${count?'答对 '+g.hits+' / '+count+' 题':upcoming?'最近一次复习在 '+upcoming:'今天没有到期的错题或星标题'}</b>${kind==='daily'&&nextModule!==-1?`<button class="action" onclick="drill.tab(${nextModule})">继续${titles[nextModule]}</button>`:''}${kind==='review'&&due().length?'<button class="action" onclick="drill.kind(\'review\')">继续复习</button>':''}<button class="action" onclick="drill.again()">再练一组${['识谱','音程','乐理'][which]}</button></span>`
+   body=`<span class="summaryBox"><b>${count?'答对 '+g.hits+' / '+count+' 题':upcoming?'最近一次复习在 '+upcoming:'今天没有到期的复习题'}</b>${kind==='daily'&&nextModule!==-1?`<button class="action" onclick="drill.tab(${nextModule})">继续${titles[nextModule]}</button>`:''}${kind==='review'&&due().length?'<button class="action" onclick="drill.kind(\'review\')">继续复习</button>':''}<button class="action" onclick="drill.again()">再练一组${['识谱','音程','乐理'][which]}</button></span>`
   }else{
    body=`<span class="quizHead"><span>第 ${g.i+1} / ${g.items.length} 题</span><span class="drillSteps"><span style="width:${100*(g.i+Number(g.graded))/g.items.length}%"></span></span><button class="star" data-stars="${g.stars}" aria-label="标记难度" ${g.graded?'disabled':''} onclick="drill.star()">${['☆ 标记','★ 标记','★★'][g.stars]}</button></span>${content(x)}`
   }
-  show(2,top+'<span class="exerciseBlock">'+body+help+(saveFail?'<p>本次进度暂时无法保存</p>':'')+'</span>')
+  show(2,top+'<span class="exerciseBlock">'+body+help()+(saveFail?'<p>本次进度暂时无法保存</p>':'')+'</span>')
   if(listening)practiceStats.pause();else practiceStats.start(g)
   if(g.graded){
    const next=page.querySelector('.graded .action')
@@ -753,7 +963,7 @@ const drill=(()=>{
   if(g.graded||!x||!solution(x).every((_,i)=>g.values[i]!=null))return
   if(x.type==='read')readOct=targetOct(x)
   const good=solution(x).every((_,i)=>valid(x,g.values[i],i))
-  practiceStats.add(x,g,good);logAnswer(good);g.graded=true;g.lastOK=good;g.hits+=Number(good)
+  practiceStats.add(x,g,good);learn(x,g,good);logAnswer(good);g.graded=true;g.lastOK=good;g.hits+=Number(good)
   const id=ident(x),r=state.review[id]
   if(!good||g.stars||g.assist)state.review[id]={x,stage:0,weight:!good?3:Math.max(g.stars,1),due:moveDay(dayKey(),1)}
   else if(r&&r.due<=dayKey()){
@@ -762,14 +972,23 @@ const drill=(()=>{
   }
   save();draw()
  }
+ function skipReviewed(){
+  const g=state.recap
+  if(g.graded)return
+  const remaining=g.items.slice(g.i).filter(x=>state.review[ident(x)]?.due<=dayKey())
+  if(g.items[g.i]!==remaining[0])Object.assign(g,{values:[],slot:0,stars:0,assist:false,candidates:{},spent:0})
+  g.items=g.items.slice(0,g.i).concat(remaining)
+ }
  function next(){
   const g=current();if(!g.graded)return
   if(state.date!==dayKey()){tab(which);return}
-  g.i++;g.assist=false;g.candidates={};g.spent=0;g.values=[];g.graded=false;g.stars=g.slot=0;save();resetPad();draw()
+  g.i++;g.assist=false;g.candidates={};g.spent=0;g.values=[];g.graded=false;g.stars=g.slot=0
+  if(kind==='review')skipReviewed()
+  save();resetPad();draw()
  }
  function again(){state.extras[which]=extra(which);setKind('more')}
  function star(){const g=current();g.stars=(g.stars+1)%3;save();draw()}
- return {reset(){state=null;kind='daily'},shift,namesToggle,listen(){listening=!listening;if(!listening)readOct=targetOct(currentQ());draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
+ return {rules,mergeLearning,reset(){state=null;kind='daily'},shift,namesToggle,listen(){listening=!listening;if(!listening)readOct=targetOct(currentQ());draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
 })()
 </script>
 <style>
@@ -1964,6 +2183,7 @@ if('serviceWorker' in navigator && window.isSecureContext){
 #shell .dailyPage .response .readKeys.keys button:active{background:#aed6ff}
 #shell .dailyPage .response .readKeys.keys .goodKey{background:#d3f6df;color:#087547}
 #shell .dailyPage .response .readKeys.keys .missedKey{background:#ffdedf;color:#bf2828}
+#shell .dailyPage .response .readKeys.keys .black.goodKey{background:#098954;color:white;box-shadow:inset 0 -4px #066e44}
 #shell .dailyPage .response .readKeys.keys .black.missedKey{background:#b93240;color:white}
 #shell .readBoard .listenRow{justify-content:space-between;gap:4px;margin-top:12px}
 #shell .readBoard .listenRow button{font-size:14px;white-space:nowrap;margin:0;padding:0 10px}
