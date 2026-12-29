@@ -315,7 +315,11 @@ const Library=(()=>{
    if(!a||!b)return a||b
    // Keep the playhead as one unit. A more recent run may start earlier.
    const latest=same(before,a)?b:same(before,b)||a.when>b.when?a:b
-   return {...latest,errors:counters(before?.errors,a.errors,b.errors,'错音次数')||{}}
+   const merged={...latest,errors:counters(before?.errors,a.errors,b.errors,'错音次数')||{}}
+   if(a.passes||b.passes)merged.passes=mapFields(a.passes,b.passes,i=>
+    [...new Map([...(a.passes?.[i]||[]),...(b.passes?.[i]||[])].map(v=>[v.id,v])).values()]
+     .sort((x,y)=>x.id.localeCompare(y.id)).slice(-6))
+   return merged
   })
   result[titles]=mapFields(local[titles],cloud[titles],id=>
    choose(base[titles]?.[id],local[titles]?.[id],cloud[titles]?.[id],'曲名'))
@@ -338,7 +342,7 @@ const Library=(()=>{
    if(a.learning||b.learning)result[drills].learning=drill.mergeLearning(a.learning,b.learning)
    if(a.date===b.date){
     const prior=d?.date===a.date?d:null
-    result[drills].daily=a.daily.map((g,i)=>group(prior?.daily[i],g,b.daily[i]))
+    result[drills].daily=Array.from({length:Math.max(a.daily.length,b.daily.length)},(_,i)=>group(prior?.daily[i],a.daily[i],b.daily[i]))
     result[drills].extras=mapFields(a.extras,b.extras,i=>group(prior?.extras?.[i],a.extras?.[i],b.extras?.[i]))
     if(a.recap||b.recap)result[drills].recap=group(prior?.recap,a.recap,b.recap)
    }
@@ -574,11 +578,29 @@ const Library=(()=>{
   const subtitle=[credit.join(' · ')||s.category,s.data?s.data.bars.length+' 小节':s.status==='ready'?'联网加载乐谱':s.info,type].filter(Boolean).join(' · ')
   return `<div class="pnSong"><span class="songArt">${icon('note')}</span><span><b>${esc(name||s.title)}</b>${tag(subtitle)}</span></div>`
  }
+ function weakBars(p,bars){
+  const scores=[]
+  for(const i of union(p?.passes,p?.errors)){
+   if(!bars[i])continue
+   const recent=p?.passes?.[i]||[],old=p?.errors?.[i]||0
+   if(!recent.length){
+    if(old)scores.push([+i,'错 '+Number(old)+' 次',Math.min(.45,old*.06)])
+    continue
+   }
+   const missed=r=>r.fail+r.late>0
+   const count=recent.filter(missed).length
+   if(!count||recent.length>=3&&!recent.slice(-3).some(missed))continue
+   const weight=recent.slice().reverse().reduce((s,r,j)=>s+(.6**j)*((r.fail+r.late)/(r.total||1)+.3*Number(missed(r))),0)
+   const issue=recent.some(r=>r.fail)?'错音或漏音':'节奏偏晚'
+   scores.push([+i,issue+' · '+count+'/'+recent.length+' 遍',weight])
+  }
+  return scores.sort((a,b)=>b[2]-a[2]).slice(0,4)
+ }
  async function detail(id){
   const s=focus=await cache(id)||list.find(x=>x.id===id)
   if(!s)return open()
   const d=s.data,p=progress()[s.id],a=d?.bars||[],issues=a.map((x,i)=>x.len>x.beats*1920/x.unit?i+1:0).filter(Boolean)
-  const trouble=Object.entries(p?.errors||{}).filter(([i,n])=>a[i]&&n>0).sort((a,b)=>b[1]-a[1]).slice(0,4)
+  const trouble=weakBars(p,a)
   const row=(label,act)=>btn(label+chevron,act,'songRow')
   const menu=(d?btn('导出乐谱数据','exportData()','pnLink')+Array.from({length:d.sources},(_,i)=>btn('下载原件'+(d.sources>1?' '+(i+1):''),'source('+i+')','pnLink')).join(''):'')+
     (s.status!=='working'?btn('删除乐谱','remove()','pnLink pnRed'):'')
@@ -591,7 +613,7 @@ const Library=(()=>{
    ${songHeading(s)}
    ${s.dirty?'<p class="pnWarn">修改待同步</p>':''}
    ${a.length?btn(icon('play')+(p&&!p.done&&a[p.bar]?'继续练习 · 第 '+(+p.bar+1)+' 小节':'开始跟练'),'play()','pnPrimary songPlay'):''}
-   ${trouble.length?`<h3>易错小节</h3><div class="songGroup">${trouble.map(([i,n])=>row('第 '+(+i+1)+' 小节<span>错 '+Number(n)+' 次</span>','drillBar('+Number(i)+')')).join('')}</div>`:''}
+   ${trouble.length?`<h3>易错小节</h3><div class="songGroup">${trouble.map(([i,label])=>row('第 '+(i+1)+' 小节<span>'+label+'</span>','drillBar('+i+')')).join('')}</div>`:''}
    ${a.length?`<h3>选段跟练</h3><div class="songGroup">
     ${rangeField('起始小节','fromBar',1)}${rangeField('结束小节','toBar',a.length)}
     <label>循环选段<input id="pnRepeat" type="checkbox" role="switch"></label>
@@ -728,7 +750,35 @@ const Library=(()=>{
  let pageRequest=0
  const root=document.createElement('div');root.id='pnStage';root.className='pn';document.body.appendChild(root);root.hidden=true
  const songSpeed=()=> 'pn.tempo.'+focus.id
+ let autoSpeed=false,steady=0,struggles=0,whole=false,clean=true,pass=null
+ function restartAttempt(){
+  steady=struggles=0;whole=at===0;clean=true;pass=null
+ }
+ function finishBar(){
+  if(mode==='demo'||!pass)return
+  const obj=progress(),piece=obj[focus.id]
+  if(piece&&!pass.partial){
+   const history=piece.passes??={}
+   history[pass.bar]=[...(history[pass.bar]||[]),pass].slice(-6)
+   save('pn.progress',obj)
+  }
+  pass=null
+ }
+ function finishLoop(){
+  if(mode==='tempo'&&autoSpeed&&whole){
+   steady=clean?steady+1:0
+   struggles=clean?0:struggles+1
+   if(steady>=3||struggles>=2){
+    speed=Math.max(30,Math.min(240,speed+(steady>=3?4:-4)))
+    steady=struggles=0
+    $('#pnBPM').textContent=speed
+    localStorage.setItem(songSpeed(),speed)
+   }
+  }
+  whole=true;clean=true
+ }
  function stop(){
+  restartAttempt()
   playRun++;loadingPiano=false
   recital?.stop();recital=null
   timers.forEach(clearTimeout);timers=[];running=false
@@ -764,11 +814,12 @@ const Library=(()=>{
   waitTimer=setInterval(playBeat,60000*4/(speed*focus.data.bars[events[at].bar].unit))
  }
  function tempoPanel(){
+  if(running&&mode==='tempo'){stop();paint()}
   PracticeUI.tempo($('#pnTempo'),{
    get:()=>speed,enabled:()=>clickOn,
    set:v=>{
     if(running&&!loadingPiano)updateClock()
-    speed=v;localStorage.setItem(songSpeed(),speed)
+    restartAttempt();speed=v;localStorage.setItem(songSpeed(),speed)
     $('#pnBPM').textContent=v
     waitClick()
    },
@@ -778,6 +829,20 @@ const Library=(()=>{
     waitClick()
    }
   })
+  const done=$('.pnTempoSheet .ptDone')
+  if(mode!=='demo'&&done){
+   const option=document.createElement('div')
+   option.className='ptTop pnAuto'
+   option.innerHTML='<span>循环自动调速<small>节奏模式 · 连对三遍 +4，连错两遍 −4</small></span><button type="button" role="switch" class="ptSwitch" aria-label="循环自动调速"></button>'
+   const sw=option.querySelector('button')
+   sw.setAttribute('aria-checked',String(autoSpeed))
+   sw.onclick=()=>{
+    autoSpeed=!autoSpeed;restartAttempt()
+    if(autoSpeed&&!loop)repeat()
+    sw.setAttribute('aria-checked',String(autoSpeed))
+   }
+   done.before(option)
+  }
  }
  function build(){
   events=[];let base=0
@@ -814,7 +879,7 @@ const Library=(()=>{
  function rememberPosition(done=false){
   if(mode==='demo')return
   const obj=progress(),ev=events[at]||events[events.length-1];if(!ev)return
-  obj[focus.id]={bar:ev.bar,t:ev.t/(focus.factor||1),hand,speed,done,when:Date.now(),errors:obj[focus.id]?.errors||{}}
+  obj[focus.id]={...obj[focus.id],bar:ev.bar,t:ev.t/(focus.factor||1),hand,speed,done,when:Date.now(),errors:obj[focus.id]?.errors||{}}
   save('pn.progress',obj)
  }
  const volumes=new Map()
@@ -845,8 +910,10 @@ const Library=(()=>{
  }
  function printedPage(){
   const d=focus.data,p=progress()[focus.id]
+  const trouble=weakBars(p,d.bars)
   show(1,`<button class="returnLink" onclick="directory()">${arrowIcon}曲目目录</button>
    <h2>${esc(focus.title)}</h2>
+   ${trouble.length?'<div class="pnWeak"><b>易错小节</b>'+trouble.map(([j,label])=>btn('第 '+(j+1)+' 小节<span>'+label+' ›</span>','drillBar('+j+')')).join('')+'</div>':''}
    <div style="display:flex;gap:10px;margin:14px 0">
     <button class="pnPrimary" style="flex:2;margin:0;background:#0071e3;border-radius:14px;color:white;font-weight:600" onclick="Library.play()">${p&&!p.done?'继续练习 · 第 '+(p.bar+1)+' 小节':'开始练习'}</button>
     <button style="flex:1;background:white;border-radius:15px;min-height:44px" onclick="Library.play(false,true)">示范</button>
@@ -881,12 +948,13 @@ const Library=(()=>{
   localStorage.setItem('pn.line',n)
   destroyPaper();paint(-1,true)
  }
- function play(range=false,demo=false){
+ function play(range=false,demo=false,single=null){
   const p=progress()[focus.id],bars=focus.data.bars
-  low=range?+$('#fromBar').value-1:0;high=range?+$('#toBar').value-1:bars.length-1
+  low=single??(range?+$('#fromBar').value-1:0);high=single??(range?+$('#toBar').value-1:bars.length-1)
   if(!Number.isInteger(low)||!Number.isInteger(high)||low<0||high>=bars.length||high<low)return note('请检查起止小节')
   linked=!!focus.data.pages.length&&bars.slice(low,high+1).every(PracticeUI.mapped)
-  original=false;mode=demo?'demo':'wait';loop=range&&$('#pnRepeat').checked;hand=range?2:p?.hand??2
+  original=false;mode=demo?'demo':'wait';loop=single!==null||range&&$('#pnRepeat').checked;hand=range?2:p?.hand??2
+  autoSpeed=false
   speed=Math.max(30,Math.min(240,+localStorage.getItem(songSpeed())||p?.speed||focus.data.tempo))
   build()
   if(!events.length&&hand!==2){hand=2;build()}
@@ -919,7 +987,8 @@ const Library=(()=>{
    redraw(){destroyPaper();paint(-1,true)}
   })
   const k=$('#pnKeys')
-  k.onpointerup=e=>{const t=e.target.closest('[data-pitch]');if(t)hit(+t.dataset.pitch)}
+  k.onpointerdown=e=>{const t=e.target.closest('[data-pitch]');if(t&&mode==='tempo'&&running)hit(+t.dataset.pitch)}
+  k.onpointerup=e=>{const t=e.target.closest('[data-pitch]');if(t&&mode!=='tempo')hit(+t.dataset.pitch)}
   k.onclick=e=>{const t=e.target.closest('[data-pitch]');if(e.detail===0&&t)hit(+t.dataset.pitch)}
   paint(-1,true);if(demo)toggle()
  }
@@ -983,9 +1052,11 @@ const Library=(()=>{
   }
  }
  function advance(){
+  if(events[at+1]?.bar!==events[at]?.bar)finishBar()
   at++;held.clear()
   if(at>=events.length){
    if(loop){
+    finishLoop()
     at=0;position=running?Math.max(0,position-events.end):0;beatIndex=0
     recital?.seek(0)
    }
@@ -994,6 +1065,14 @@ const Library=(()=>{
   rememberPosition(complete);paint()
  }
  function grade(good){
+  const event=events[at]
+  if(!pass)pass={id:Date.now()+'-'+Math.random().toString(36).slice(2),bar:event.bar,partial:events[at-1]?.bar===event.bar,total:0,fail:0,late:0}
+  pass.total++
+  if(!good){pass.fail++;clean=false}
+  else if(mode==='tempo'){
+   const late=(position-event.tick)/(speed*8)+ctx.currentTime-clock
+   if(late>Math.min(.18,12/speed)){pass.late++;clean=false}
+  }
   total++;if(!good){fails++;const obj=progress(),ev=events[at];if(obj[focus.id]){const x=obj[focus.id].errors;x[ev.bar]=(x[ev.bar]||0)+1;save('pn.progress',obj)}}
   logAnswer(good)
  }
@@ -1066,7 +1145,7 @@ const Library=(()=>{
   step()
  }
  function reset(){
-  stop();complete=false;at=fails=total=0;held.clear();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
+  stop();complete=false;at=fails=total=0;restartAttempt();held.clear();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
   delete $('#pnMusic').dataset.preview
   paint(-1,true);waitClick()
  }
@@ -1104,7 +1183,12 @@ const Library=(()=>{
   $('#pnKeyToggle').setAttribute('aria-label',showKeys?'收起键盘':'展开键盘')
   paint(-1,true)
  }
- function repeat(){loop=!loop;$('#pnLoop').setAttribute('aria-pressed',String(loop))}
+ function repeat(){
+  loop=!loop
+  if(!loop)autoSpeed=false
+  restartAttempt()
+  $('#pnLoop').setAttribute('aria-pressed',String(loop))
+ }
  new ResizeObserver(()=>{
   if(root.hidden||!events.length||complete)return
   const width=$('#pnMusic').clientWidth
@@ -1130,6 +1214,6 @@ const Library=(()=>{
   logout(){if(confirm('断开后仍保留这台设备上的本地数据。')){disconnect();account()}},
   undoRestore(){if(confirm('还原上次替换前的记录？'))restore(read('pn.previous'))},
   choose,edit,adjust,addNote,delNote,commit,changeBar,undo,hear,cancel(){stop();detail(focus.id)},
-  drillBar(j){$('#fromBar').value=$('#toBar').value=j+1;$('#pnRepeat').checked=true;play(true)},
+  drillBar(j){play(true,false,j)},
   original:originalView,keys:toggleKeys,repeat,lines,tempoPanel,play,exit,toggle,switchHand,setMode,reset}
 })()
