@@ -13,7 +13,7 @@ const Engraving=(()=>{
   acc.set(id,n-a)
   return [id,was===n-a?'':n>a?'#':n<a?'b':'n']
  }
- function staff(b,h){
+ function staff(b,h,ottava){
   const byTime=new Map(),acc=new Map()
   for(const n of b.notes)if(n.h===h){
    if(!byTime.has(n.t))byTime.set(n.t,new Map())
@@ -40,7 +40,7 @@ const Engraving=(()=>{
    }
    let priorPitch
    for(const [d,notes] of parts){
-    const keys=notes.map(v=>pitch(v.n,v.flat,b.key||0,acc))
+    const keys=notes.map(v=>pitch(v.n-(ottava?12:0),v.flat,b.key||0,acc))
     const stem=parts.size===1?0:priorPitch===undefined?-1:1
     const shift=stem===1&&notes[0].n-priorPitch<=2?11:0
     list.push({t,d,notes,keys,stem,shift})
@@ -50,8 +50,8 @@ const Engraving=(()=>{
   gap(b.len)
   return list
  }
- function model(b,j){
-  const hands=[staff(b,0),staff(b,1)],slots=new Map()
+ function model(b,j,ottava){
+  const hands=[staff(b,0,ottava),staff(b,1,ottava)],slots=new Map()
   for(const a of hands)for(const e of a){
    const signs=e.keys?.filter(k=>k[1]).length||0
    slots.set(e.t,Math.max(slots.get(e.t)||0,signs*10))
@@ -63,9 +63,9 @@ const Engraving=(()=>{
    size+=slots.get(t);points.set(t,size)
    size+=Math.max(24,Math.min(86,(ts.length>=5?34:43)*Math.sqrt(((ts[i+1]??b.len)-t)/480)))
   })
-  return {b,j,hands,size,points}
+  return {b,j,hands,size,points,ottava}
  }
- function paper(panel,bars,lo,hi,seek,fingers,hand){
+ function paper(panel,bars,lo,hi,seek,fingers,hand,octaves=[]){
   const V=window.Vex,width=panel.clientWidth,wide=width>=620||width>=480&&innerHeight<530
   const desired=+localStorage.getItem('pn.line')||0
   const sheet=document.createElement('div'),cursor=document.createElement('em')
@@ -74,8 +74,9 @@ const Engraving=(()=>{
   let active=null
   const target=Math.min(width,1160)*(wide?1.22:1.34)
   for(let j=lo;j<=hi;j++){
-   const m=model(bars[j],j),last=rows.at(-1),prev=bars[j-1]
-   if(!last||last.items.length>=(desired||4)||!desired&&last.size+m.size>target*(m.b.key?1.25:1)||
+   const ottava=octaves.some(s=>j>=s.from&&j<=s.to&&s.semitones===12)
+   const m=model(bars[j],j,ottava),last=rows.at(-1),prev=bars[j-1]
+   if(!last||last.items[0].ottava!==ottava||last.items.length>=(desired||4)||!desired&&last.size+m.size>target*(m.b.key?1.25:1)||
       prev.key!==m.b.key||prev.unit!==m.b.unit||prev.beats!==m.b.beats||String(prev.clefs)!==String(m.b.clefs)){
     rows.push({size:94+Math.abs(m.b.key||0)*11,items:[]})
    }
@@ -136,8 +137,13 @@ const Engraving=(()=>{
      })
      const join=type=>new V.StaveConnector(staves[0].stave,staves[1].stave).setType(type).setContext(ctx).draw()
      if(first){join('brace');join('singleLeft');ctx.setFont('Arial',12,'normal');ctx.fillText(String(j+1),x,23)}
+     if(first&&m.ottava){
+      ctx.setFont('Arial',14,'italic')
+      ctx.fillText('8va',x+48,21)
+      ctx.fillText('8va',x+48,136)
+     }
      join('singleRight')
-     const left=Math.max(...staves.map(o=>o.stave.getNoteStartX()))+9
+     const left=Math.max(...staves.map(o=>o.stave.getNoteStartX()))+(hands.some(a=>a[0]?.notes?.length>1)?21:9)
      const span=x+length-left-5
      const map=new Map([...m.points].map(([t,v])=>[t,left+span*v/m.size]))
      positions.set(b,map)
@@ -298,7 +304,7 @@ const PracticeUI=(()=>{
   strong.onclick=()=>{accent.checked=!accent.checked;accent.onchange?.();sync()}
   find('.ptTone').onclick=()=>{tone.selectedIndex=(tone.selectedIndex+1)%tone.options.length;tone.onchange?.();sync()}
   num.onfocus=()=>num.select()
-  num.onblur=()=>change(num.value?Number(num.value):control.get())
+  num.onblur=()=>{if(num.value&&Number(num.value)!==control.get())change(Number(num.value));else sync()}
   slider.oninput=()=>change(+slider.value)
   for(const el of backdrop.querySelectorAll('[data-step]')){
    const step=()=>change(control.get()+Number(el.dataset.step))
@@ -310,7 +316,7 @@ const PracticeUI=(()=>{
    el.onpointerup=el.onpointercancel=el.onlostpointercapture=clear
    el.onclick=e=>{if(!repeated||!e.detail)step();repeated=false}
   }
-  sync();sw.focus({preventScroll:true})
+  sync();sw.focus({preventScroll:true});return sync
  }
  const mapped=b=>b.box?.length===4&&b.box.every(Number.isFinite)&&b.box[2]>b.box[0]&&b.box[3]>b.box[1]
  // The PDF image and the note anchors use the same normalized page coordinates.

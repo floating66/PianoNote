@@ -749,7 +749,44 @@ const Library=(()=>{
  const tickSeconds=(ticks,bpm)=>ticks/480*60/bpm
  let pageRequest=0
  const root=document.createElement('div');root.id='pnStage';root.className='pn';document.body.appendChild(root);root.hidden=true
- const songSpeed=()=> 'pn.tempo.'+focus.id
+ // A speed saved by an older player can be its default, not a manual choice.
+ let marks=[],follow=false,syncTempo
+ const songSpeed=()=> 'pn.tempo.'+focus.id+(marks.length?'.score.'+marks.map(m=>m.bar+'-'+m.bpm).join('.'):'')
+ function scoreMarks(){
+  return (Array.isArray(focus.data.tempoMap)?focus.data.tempoMap:[])
+   .filter(m=>Number.isInteger(m?.bar)&&m.bar>=0&&m.bar<focus.data.bars.length&&Number.isFinite(m.bpm)&&m.bpm>=30&&m.bpm<=240)
+   .sort((a,b)=>a.bar-b.bar)
+ }
+ function markedSpeed(bar,list=marks){
+  for(let i=list.length-1;i>=0;i--)if(list[i].bar<=bar)return list[i].bpm
+  return focus.data.tempo
+ }
+ function displaySpeed(v){
+  speed=v;$('#pnBPM').textContent=v
+  if($('.pnTempoSheet')){
+   $('.pnTempoSheet [aria-label="按原谱速度"]')?.setAttribute('aria-checked',String(follow))
+   syncTempo?.()
+  }
+ }
+ function fixedSpeed(v){
+  follow=false;localStorage.setItem(songSpeed(),v);displaySpeed(v)
+ }
+ function speedAt(tick){
+  for(let i=events.tempos.length-1;i>=0;i--)if(events.tempos[i].tick<=tick)return events.tempos[i].bpm
+  return events.tempos[0].bpm
+ }
+ // Integrate the same quarter-note clock for attacks, sustained notes and clicks.
+ function secondsBetween(from,to){
+  if(!follow)return tickSeconds(to-from,speed)
+  if(to<from)return -secondsBetween(to,from)
+  let bpm=speedAt(from),s=0
+  for(const m of events.tempos){
+   if(m.tick<=from)continue
+   if(m.tick>=to)break
+   s+=tickSeconds(m.tick-from,bpm);from=m.tick;bpm=m.bpm
+  }
+  return s+tickSeconds(to-from,bpm)
+ }
  let autoSpeed=false,steady=0,struggles=0,whole=false,clean=true,pass=null
  function restartAttempt(){
   steady=struggles=0;whole=at===0;clean=true;pass=null
@@ -771,8 +808,7 @@ const Library=(()=>{
    if(steady>=3||struggles>=2){
     speed=Math.max(30,Math.min(240,speed+(steady>=3?4:-4)))
     steady=struggles=0
-    $('#pnBPM').textContent=speed
-    localStorage.setItem(songSpeed(),speed)
+    fixedSpeed(speed)
    }
   }
   whole=true;clean=true
@@ -788,7 +824,7 @@ const Library=(()=>{
  }
  async function hear(){
   stop()
-  const runId=playRun,bpm=focus.data.tempo,notes=section().notes.filter(v=>!v.tie)
+  const runId=playRun,bpm=markedSpeed(barNo,scoreMarks()),notes=section().notes.filter(v=>!v.tie)
   try{await Piano.prepare(notes.slice(0,10).map(v=>[v.n,v.h===1]))}
   catch{if(runId===playRun)Piano.failed();return}
   if(runId!==playRun)return
@@ -815,12 +851,11 @@ const Library=(()=>{
  }
  function tempoPanel(){
   if(running&&mode==='tempo'){stop();paint()}
-  PracticeUI.tempo($('#pnTempo'),{
+  syncTempo=PracticeUI.tempo($('#pnTempo'),{
    get:()=>speed,enabled:()=>clickOn,
    set:v=>{
     if(running&&!loadingPiano)updateClock()
-    restartAttempt();speed=v;localStorage.setItem(songSpeed(),speed)
-    $('#pnBPM').textContent=v
+    restartAttempt();fixedSpeed(v)
     waitClick()
    },
    toggle:()=>{
@@ -830,6 +865,24 @@ const Library=(()=>{
    }
   })
   const done=$('.pnTempoSheet .ptDone')
+  if(marks.length&&done){
+   const option=document.createElement('div')
+   option.className='ptTop pnAuto'
+   option.innerHTML='<span>按原谱速度</span><button type="button" role="switch" class="ptSwitch" aria-label="按原谱速度"></button>'
+   const sw=option.querySelector('button')
+   sw.setAttribute('aria-checked',String(follow))
+   sw.onclick=()=>{
+    if(running&&!loadingPiano)updateClock()
+    if(follow)fixedSpeed(speed)
+    else{
+     follow=true;autoSpeed=false;localStorage.removeItem(songSpeed())
+     $('.pnTempoSheet [aria-label="循环自动调速"]')?.setAttribute('aria-checked','false')
+     displaySpeed(running&&!loadingPiano?speedAt(position):markedSpeed(events[at]?.bar??low))
+    }
+    restartAttempt();waitClick()
+   }
+   done.before(option)
+  }
   if(mode!=='demo'&&done){
    const option=document.createElement('div')
    option.className='ptTop pnAuto'
@@ -838,6 +891,7 @@ const Library=(()=>{
    sw.setAttribute('aria-checked',String(autoSpeed))
    sw.onclick=()=>{
     autoSpeed=!autoSpeed;restartAttempt()
+    if(autoSpeed&&follow)fixedSpeed(speed)
     if(autoSpeed&&!loop)repeat()
     sw.setAttribute('aria-checked',String(autoSpeed))
    }
@@ -847,9 +901,11 @@ const Library=(()=>{
  function build(){
   events=[];let base=0
   const last=new Map()
-  events.beats=[]
+  events.beats=[];events.tempos=[]
   for(let j=low;j<=high;j++){
    const b=focus.data.bars[j],map=new Map()
+   const bpm=markedSpeed(j)
+   if(bpm!==events.tempos.at(-1)?.bpm)events.tempos.push({tick:base,bpm})
    for(let i=0;i<b.beats;i++){
     const t=i*1920/b.unit
     if(t<b.len)events.beats.push({tick:base+t,first:i===0})
@@ -955,13 +1011,20 @@ const Library=(()=>{
   linked=!!focus.data.pages.length&&bars.slice(low,high+1).every(PracticeUI.mapped)
   original=false;mode=demo?'demo':'wait';loop=single!==null||range&&$('#pnRepeat').checked;hand=range?2:p?.hand??2
   autoSpeed=false
-  speed=Math.max(30,Math.min(240,+localStorage.getItem(songSpeed())||p?.speed||focus.data.tempo))
+  marks=scoreMarks()
+  const manual=+localStorage.getItem(songSpeed())
+  follow=marks.length>0&&!manual
+  speed=Math.max(30,Math.min(240,manual||(follow?markedSpeed(low):p?.speed)||focus.data.tempo))
   build()
   if(!events.length&&hand!==2){hand=2;build()}
   if(!events.length)return note('这段没有可练习的音符')
   stop();destroyPaper();if(run)togglePlay();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
   complete=false;held.clear();fails=total=at=0;clickOn=false;showKeys=true
-  if(!range&&p&&!p.done)at=Math.max(0,events.findIndex(x=>x.bar===p.bar&&x.t===p.t*(focus.factor||1)))
+  if(!range&&p&&!p.done){
+   const t=p.t*(focus.factor||1)
+   at=events.findIndex(x=>x.bar===p.bar&&x.t>=t)
+   if(at<0)at=Math.max(0,events.findIndex(x=>x.bar>=p.bar))
+  }
   document.body.classList.add('studying');root.hidden=false
   const glyph=PracticeUI.icon
   root.innerHTML='<div class="pnTop">'+btn(glyph('back'),'exit()','pnRound',focus.builtIn?'aria-label="返回教材"':'aria-label="返回曲库"')+
@@ -1001,7 +1064,7 @@ const Library=(()=>{
    change.setAttribute('aria-pressed',String(original))
   }
   if(!original){
-   if(!paper)paper=Engraving.paper(panel,a,low,high,seek,fingers,hand)
+   if(!paper)paper=Engraving.paper(panel,a,low,high,seek,fingers,hand,focus.data.octaveSpans)
    paper.move(ev,bad,force)
    return
   }
@@ -1027,6 +1090,10 @@ const Library=(()=>{
  function paint(bad=-1,force=false){
   if(root.hidden)return
   const ev=events[at],a=focus.data.bars,k=$('#pnKeys'),panel=$('#pnMusic')
+  if(follow&&ev&&!running){
+   const bpm=markedSpeed(at?ev.bar:low)
+   if(speed!==bpm){displaySpeed(bpm);if(mode==='wait'&&clickOn)waitClick()}
+  }
   $('#pnStart').textContent=complete?'再练':mode==='wait'?'听音':loadingPiano?'加载中':running?'暂停':'开始'
   $('#pnFill').style.width=100*(complete?1:at/events.length)+'%'
   $('#pnCount').textContent=(complete?'完成':(ev.bar+1)+' / '+a.length+' 小节')+(total?' · '+pct(total-fails,total):'')
@@ -1058,6 +1125,7 @@ const Library=(()=>{
    if(loop){
     finishLoop()
     at=0;position=running?Math.max(0,position-events.end):0;beatIndex=0
+    if(follow&&running)displaySpeed(speedAt(position))
     recital?.seek(0)
    }
    else{stop();complete=true;leaveSession()}
@@ -1092,20 +1160,28 @@ const Library=(()=>{
  // Advance the score and the click from one musical clock, including rests and tempo changes.
  function updateClock(){
   const now=ctx.currentTime
-  position+=(now-clock)*speed*8;clock=now
+  let elapsed=now-clock
+  if(follow)for(const m of events.tempos){
+   if(m.tick<=position)continue
+   const dt=tickSeconds(m.tick-position,speed)
+   if(dt>elapsed)break
+   position=m.tick;elapsed-=dt
+   if(speed!==m.bpm)displaySpeed(m.bpm)
+  }
+  position+=elapsed*speed*8;clock=now
  }
  let played=false
  function step(){
   if(!running)return
   updateClock()
-  recital?.pump(position/480,speed,clock)
+  recital?.pump(position/480,speed,clock,follow?secondsBetween:null)
   const ev=events[at]
   if(!played&&position>=ev.tick){
    played=true
   }
-  while(events.beats[beatIndex]?.tick<=position+speed*8*.05){
+  while(beatIndex<events.beats.length&&secondsBetween(position,events.beats[beatIndex].tick)<=.05){
    const mark=events.beats[beatIndex++]
-   const delta=tickSeconds(mark.tick-position,speed)
+   const delta=secondsBetween(position,mark.tick)
    if(delta>-.04)clickBeat(mark.first,clock+delta)
   }
   const end=events[at+1]?.tick??events.end
@@ -1138,6 +1214,7 @@ const Library=(()=>{
    loadingPiano=false
   }
   running=true;clock=ctx.currentTime;position=at?events[at].tick:0;played=false
+  if(follow)displaySpeed(speedAt(position))
   beatIndex=events.beats.findIndex(x=>x.tick>=position)
   if(beatIndex<0)beatIndex=events.beats.length
   paint(-1,true)

@@ -275,20 +275,22 @@ const Piano=(()=>{
    space=room();seek(i);prefetch=i+3
   }
   function seek(i){cursor=i;prefetch=i}
-  function pump(beat,bpm,now){
+  function pump(beat,bpm,now,seconds=null){
    if(!space||closed)return
    const unit=60/bpm
-   while(cursor<plan.length&&(plan[cursor].beat-beat)*unit<=.085){
+   const time=(a,b)=>seconds?seconds(a*480,b*480):(b-a)*unit
+   while(cursor<plan.length&&time(beat,plan[cursor].beat)<=.085){
     const ev=plan[cursor++]
     for(const v of ev.notes){
-     const style=pianoArticulation(v,unit)
+     const noteUnit=seconds&&v.len?time(ev.beat,ev.beat+v.len)/v.len:unit
+     const style=pianoArticulation(v,noteUnit)
      if(strict)style.delay=0
-     const remaining=(endBeat-ev.beat)*unit-style.delay
+     const remaining=time(ev.beat,endBeat)-style.delay
      if(style.length>remaining){
       style.length=Math.max(.035,remaining)
       style.release=Math.min(style.length*.65,.18)
      }
-     style.when=now+(ev.beat-beat)*unit+style.delay
+     style.when=now+time(beat,ev.beat)+style.delay
      style.bus=space.bus
      const stop=play(v.n,style.length,()=>voices.delete(stop),false,style)
      if(stop)voices.add(stop)
