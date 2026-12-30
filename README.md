@@ -29,3 +29,9 @@
 网页使用原生 JavaScript、CSS、Web Audio、IndexedDB 和 Service Worker。更新静态资源时，须同时更新 sw.js 缓存版本。确认 main 分支提交后，通过本地 SSH 发布指定版本。提交代码不会自动部署。私有服务独立部署。公开代码不含私人服务器地址、凭据或个人曲谱。
 
 扫码使用本地 [jsQR 1.4.0](https://github.com/cozmo/jsQR)，许可见 [Apache 2.0](jsQR-LICENSE.txt)。登录前仅接受已配置服务地址的二维码，更换服务器需同步更新 library.js 中的 serverHash（HTTPS 源地址、不带末尾斜杠的 SHA-256 摘要）。
+
+## 钢琴音源
+
+Yamaha C5 · [Salamander Grand Piano V3](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). [Original recordings](https://archive.org/details/SalamanderGrandPianoV3). Derived from the SFZ instrument remapped by kinwie, with tuning offsets by Markus Fiedler.
+
+PianoNote selects eight velocity layers (3, 5, 7, 8, 9, 11, 13, 15), hammer releases and string resonances. The samples are level-balanced, trimmed, faded and encoded as 48 kHz stereo MP3. The three local ZIPs are stored without deflate. The keyboard loads the central dynamic first. Additional expression is cached on demand.

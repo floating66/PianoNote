@@ -1,10 +1,13 @@
-// Steinway B, NoSus Close, Versilian Community Sample Library, CC0.
-// https://github.com/sgossner/VCSL  •  Stereo, 44.1 kHz. No remote sample service.
+// Salamander Grand Piano V3 (Yamaha C5), Alexander Holm, CC BY 3.0.
+// https://github.com/sfzinstruments/SalamanderGrandPiano • https://creativecommons.org/licenses/by/3.0/
+// Derived from kinwie's mapping. Selected, balanced, faded and encoded for PianoNote.
 const Piano=(()=>{
- const url=new URL('./steinway-b-v1.zip',document.baseURI).href
- const dynamicsUrl=new URL('./steinway-b-dynamics-v1.zip',document.baseURI).href
  const decoded=new Map(),pending=new Map(),active=new Set()
- let pack,extra,extended,output,notice,lastTouch=0,roomIR
+ const banks=new Map(),loads=new Map()
+ const counts={keys:30,touch:231,range:90}
+ // Retuned offsets in cents from the SFZ, starting at A0, every minor third.
+ const cents=[10,13,11,-3,-9,-9,-11,-7,-4,0,-6,-3,-3,-6,-3,0,-4,-8,-8,-5,-7,-8,-12,-13,-12,-17,-17,-27,-38,-38]
+ let output,notice,lastTouch=0,roomIR,decodedBytes=0,upgrade,retryAfter=0
 
  // The bank is a fixed set of stored (uncompressed) MP3 entries, not user ZIPs.
  // Index the local headers once. Only copy the bytes for a note being decoded.
@@ -16,8 +19,8 @@ const Piano=(()=>{
    if(u16(i+8)!==0||u16(i+6)&9)throw Error('Unexpected sample format')
    const size=u32(i+18),start=i+30+u16(i+26)+u16(i+28)
    const name=names.decode(new Uint8Array(bytes,i+30,u16(i+26)))
-   if(!/^[234]-\d{3}\.mp3$/.test(name)||size<1000||start+size>bytes.byteLength)throw Error('Invalid piano bank')
-   entries.set(name.slice(0,5),{start,size})
+   if(!/^(?:3|5|7|8|9|11|13|15|s|r)-\d{3}\.mp3$/.test(name)||size<1000||start+size>bytes.byteLength)throw Error('Invalid piano bank')
+   entries.set(name.slice(0,-4),{start,size})
    i=start+size
   }
   if(entries.size!==count||u32(i)!==0x02014b50)throw Error('Incomplete piano bank')
@@ -33,19 +36,35 @@ const Piano=(()=>{
   const response=await fetch(url,{credentials:'same-origin'})
   if(!response.ok)throw Error('Piano bank unavailable')
   const bank=index(await response.arrayBuffer(),count)
-  if(cache)cache.put(url,new Response(bank.bytes)).catch(()=>{})
+  if(cache)await cache.put(url,new Response(bank.bytes)).catch(()=>{})
   return bank
  }
- function bank(){
-  if(!pack)pack=load(url,58).catch(err=>{pack=null;throw err})
-  return pack
+ function bank(name='keys'){
+  if(!loads.has(name)){
+   const url=new URL('./c5-'+name+'-v1.zip',document.baseURI).href
+   loads.set(name,load(url,counts[name]).then(data=>{
+    banks.set(name,data)
+    return data
+   }).catch(err=>{loads.delete(name);throw err}))
+  }
+  return loads.get(name)
  }
- // Keep the original instrument available for practice during an upgrade.
  function dynamics(){
-  if(!extra)extra=bank().then(()=>load(dynamicsUrl,68)).then(data=>extended=data)
-   .catch(()=>{extra=null})
-  return extra
+  if(!upgrade&&Date.now()>retryAfter){
+   upgrade=bank().then(()=>bank('touch')).then(()=>bank('range')).catch(()=>{
+    retryAfter=Date.now()+30000;upgrade=null
+   })
+  }
+  return upgrade
  }
+ // Keep the basic keys usable offline even when an optional download fails.
+ bank().then(async()=>{
+  const cache=await caches.open('pn-instruments')
+  if(!await cache.match(new URL('./c5-keys-v1.zip',document.baseURI).href))return
+  for(const name of ['steinway-b-v1.zip','steinway-b-dynamics-v1.zip'])
+   await cache.delete(new URL(name,document.baseURI).href)
+ }).catch(()=>{})
+ window.addEventListener('online',()=>{retryAfter=0;bank().catch(()=>{})})
  function unlock(){
   if(!ctx||ctx.state==='closed'){
    const Audio=window.AudioContext||window.webkitAudioContext
@@ -64,27 +83,32 @@ const Piano=(()=>{
    output=headroom
   }
  }
- function key(n,soft,layer,alternate){
-  const quiet=n>=22&&n<=86&&(layer?layer===2&&!extended:soft)
-  const step=quiet?4:2
-  let root=Math.max(quiet?24:22,Math.min(quiet?84:104,Math.round(n/step)*step))
-  // This set has one take per dynamic. Vary repeated strikes with a nearby
-  // recorded key, pitched back to the same note (at most two semitones).
-  if(alternate&&!quiet&&n>=24&&n<=102)root+=n%2?-2:alternate*2
-  const velocity=layer&&extended?layer:quiet?2:3
-  return {id:velocity+'-'+String(root).padStart(3,'0'),rate:2**((n-root)/12)}
+ function idOf(layer,n){return layer+'-'+String(n).padStart(3,'0')}
+ function key(n,soft,layer){
+  const root=Math.round(n/3)*3
+  let v=layer??(soft?5:8)
+  if(!banks.has('touch'))v=8
+  else if(!banks.has('range'))v=Math.max(5,Math.min(11,v))
+  const rate=2**((n-root+cents[(root-21)/3]/100)/12)
+  return {id:idOf(v,root),root,rate}
  }
  async function decode(id){
-  const {bytes,entries}=extended?.entries.has(id)?extended:await bank()
+  const {bytes,entries}=[...banks.values()].find(b=>b.entries.has(id))||await bank()
   const {start,size}=entries.get(id)
   const buffer=await ctx.decodeAudioData(bytes.slice(start,start+size))
-  // MP3 decoders on different devices retain different amounts of encoder delay.
-  const l=buffer.getChannelData(0),r=buffer.getChannelData(1)
-  let i=0
-  while(i<buffer.sampleRate*.06&&Math.max(Math.abs(l[i]),Math.abs(r[i]))<.006)i++
-  const value={buffer,offset:Math.max(0,i/buffer.sampleRate-.0007)}
-  decoded.set(id,value)
-  while(decoded.size>16)decoded.delete(decoded.keys().next().value)
+  // Align the audible attack relative to the local peak, independent of
+  // encoder priming and the quieter amplitude of the treble.
+  const l=buffer.getChannelData(0),r=buffer.getChannelData(1),sr=buffer.sampleRate
+  const end=Math.min(l.length,Math.round(sr*.154))
+  let peak=0,i=0
+  for(let j=0;j<end;j++)peak=Math.max(peak,Math.abs(l[j]),Math.abs(r[j]))
+  while(i<end&&Math.max(Math.abs(l[i]),Math.abs(r[i]))<peak*.047)i++
+  const value={buffer,offset:Math.max(0,i/sr-.0025),bytes:buffer.length*buffer.numberOfChannels*4}
+  decoded.set(id,value);decodedBytes+=value.bytes
+  while(decodedBytes>44*1024*1024&&decoded.size>1){
+   const oldest=decoded.keys().next().value
+   decodedBytes-=decoded.get(oldest).bytes;decoded.delete(oldest)
+  }
   return value
  }
  function sample(id){
@@ -98,7 +122,8 @@ const Piano=(()=>{
  }
  async function prepare(notes){
   unlock()
-  await Promise.all(notes.map(([n,soft,layer,alt])=>sample(key(n,soft,layer,alt).id)))
+  if(notes.some(([,soft,layer])=>soft||layer))dynamics()
+  await Promise.all(notes.map(([n,soft,layer])=>sample(key(n,soft,layer).id)))
  }
  function failed(){
   if(notice||document.hidden)return
@@ -112,23 +137,52 @@ const Piano=(()=>{
  function play(n,seconds,onEnd,soft=false,style){
   if(!Number.isInteger(n)||n<21||n>108)return
   try{unlock()}catch{failed();return}
-  const audio=ctx,{id,rate}=key(n,soft,style?.layer,style?.alternate)
+  dynamics()
+  const audio=ctx,{id,root,rate}=key(n,soft,style?.layer)
   const touch=seconds==null?performance.now():null
   if(touch!=null)lastTouch=touch
   let source,gate,envelope,shade,cancelled=false,ended=false
+  const sources=new Set()
   function done(){
    if(ended)return
    ended=true;active.delete(stop)
-   source?.disconnect();gate?.disconnect();envelope?.disconnect();shade?.disconnect();onEnd?.()
+   for(const node of sources)node.disconnect()
+   sources.clear();gate?.disconnect();envelope?.disconnect();shade?.disconnect();onEnd?.()
+  }
+  function track(node){
+   sources.add(node)
+   node.onended=()=>{
+    node.disconnect();sources.delete(node)
+    if(!sources.size)done()
+   }
   }
   function stop(){
    if(cancelled||ended)return
    cancelled=true
-   if(!source||audio.state!=='running'){source?.stop();done();return}
+   if(!source||audio.state!=='running'){
+    for(const node of sources)node.stop()
+    done();return
+   }
    const now=audio.currentTime
    gate.gain.setValueAtTime(1,now)
    gate.gain.linearRampToValueAtTime(0,now+.008)
-   source.stop(now+.009)
+   for(const node of sources)node.stop(now+.009)
+  }
+  // Only use recorded releases on exposed voices. Never wait for a secondary
+  // sample on the attack path, or replay it after stop/seek.
+  function tail(kind,pitch,ratio,at,gain,maxSeconds){
+   sample(idOf(kind,pitch)).then(({buffer,offset})=>{
+    if(ended||cancelled||audio!==ctx||document.hidden||audio.currentTime>at+.012)return
+    const d=Math.min(maxSeconds,(buffer.duration-offset)/ratio)
+    if(d<.045)return
+    const src=audio.createBufferSource(),amp=audio.createGain()
+    src.buffer=buffer;src.playbackRate.value=ratio
+    amp.gain.setValueAtTime(0,at)
+    amp.gain.linearRampToValueAtTime(gain,at+.008)
+    amp.gain.exponentialRampToValueAtTime(.00001,at+d)
+    src.connect(amp).connect(gate)
+    track(src);src.start(at,offset);src.stop(at+d)
+   }).catch(()=>{})
   }
   active.add(stop)
   sample(id).then(({buffer,offset})=>{
@@ -156,8 +210,14 @@ const Piano=(()=>{
     source.connect(shade).connect(envelope)
    }else source.connect(envelope)
    envelope.connect(gate).connect(style?.bus??output)
-   source.onended=done
+   track(source)
    source.start(t,offset);source.stop(t+length+.002)
+   if(banks.has('touch')&&n<89&&length>.16&&(style?style.resonate:seconds==null)){
+    const at=t+length-release
+    const strength=level*Math.exp(-.65*(length-release))
+    tail('s',root,rate,at,.23*strength,Math.min(.54,style?.tailLimit??.4))
+    if(length>.32)tail('r',n,1,at,.054*strength,.20)
+   }
   }).catch(()=>{done();if(!cancelled)failed()})
   return stop
  }
@@ -202,19 +262,19 @@ const Piano=(()=>{
   const plan=pianoPhrasing(events,duet),voices=new Set()
   let space,cursor=0,prefetch=0,closed=false
   function warm(i,end){
-   return prepare(plan.slice(i,end).flatMap(e=>e.notes.map(v=>[v.n,false,v.layer,v.alternate])))
+   return prepare(plan.slice(i,end).flatMap(e=>e.notes.map(v=>[v.n,false,v.layer])))
   }
   async function ready(i){
    unlock()
    await bank()
    if(closed)return
-   if(!extended)await Promise.race([dynamics(),new Promise(resolve=>setTimeout(resolve,1400))])
+   if(!banks.has('range'))await Promise.race([dynamics(),new Promise(resolve=>setTimeout(resolve,650))])
    if(closed)return
    await warm(i,i+3)
    if(closed)return
-   space=room();seek(i)
+   space=room();seek(i);prefetch=i+3
   }
-  function seek(i){cursor=i;prefetch=i+3}
+  function seek(i){cursor=i;prefetch=i}
   function pump(beat,bpm,now){
    if(!space||closed)return
    const unit=60/bpm
@@ -251,7 +311,6 @@ const Piano=(()=>{
  function silence(){for(const stop of active)stop()}
  window.addEventListener('pagehide',silence)
  document.addEventListener('visibilitychange',()=>{if(document.hidden)silence()})
- dynamics()
  return {play,prepare,unlock,failed,recital}
 })()
 
@@ -306,10 +365,19 @@ function pianoPhrasing(events,duet){
     end++
    }
    let repeats=0
+   // Find a local melodic high point. Shape the approach and release using
+   // beat distance, so a flurry of short notes does not shift the whole arc.
+   let apex=start
+   for(let j=start+1;j<end;j++){
+    if(line[j].lead>line[apex].lead||line[j].lead===line[apex].lead&&j<=start+(end-start)*.65)apex=j
+   }
+   const first=line[start].beat,last=line[end-1].beat
+   const high=first+(last-first)*.32+(line[apex].beat-first)*.45
    for(let i=start;i<end;i++){
     const e=line[i],prev=line[i-1],next=line[i+1]
     const nextGap=next?next.beat-e.beat:Infinity
-    const arc=Math.sin(Math.PI*(i-start+.5)/(end-start))
+    const phase=e.beat<=high?(e.beat-first)/Math.max(.01,high-first):(last-e.beat)/Math.max(.01,last-high)
+    const arc=end-start<3?.48:.5-.5*Math.cos(Math.PI*phase)
     repeats=i>start&&prev.lead===e.lead?repeats+1:0
     const weight=e.local===0?6:e.local%1===0?2:-3
     const contour=i===start?0:Math.max(-4,Math.min(4,e.lead-prev.lead))*.8
@@ -318,20 +386,24 @@ function pianoPhrasing(events,duet){
     const stress=weight+contour+(peak?5:0)+(breath?-5:0)
     for(const [rank,v] of e.notes.entries()){
      const accomp=duet&&v.h===1,inner=v.n!==e.lead
-     const pulse=[0,-5,1,-3,2,-4,0,-2][repeats%8]
-     // A settling phrase, with the top note voiced above the chord.
-     const force=(accomp?45:62)+arc*(accomp?7:12)+stress*.85+pulse
-       -(inner?8:0)-(v.grace?16:0)-(v.len<.4?6:0)
-     v.velocity=Math.max(31,Math.min(90,force))
-     v.layer=force<67?2:force>=78?4:3
-     v.alternate=inner?0:[0,1,0,-1][repeats%4]
-     v.level=(.39+(v.velocity-31)*.0105)/Math.sqrt(1+(e.notes.length-1)*.22)
-     v.attack=.0016+Math.max(0,76-force)*.000065
-     v.treble=-Math.min(5.4,.7+Math.max(0,v.n-62)*.082+Math.max(0,74-force)*.05)
-     v.delay=Math.min(.013,(accomp?0:.003)+rank*.0016+(breath?.005:0)+[0,.003,.001,.004][i%4])
+     const pulse=[0,-6,1,-3,3,-4,0,-2][repeats%8]
+     const leap=prev&&Math.abs(e.lead-prev.lead)>=7
+     const dense=e.notes.length>=3||v.len<=.28
+     const force=(accomp?44:62)+arc*(accomp?10:19)+stress+pulse
+       +(leap&&peak?7:0)+(peak&&e.local===0?6:0)
+       -(inner?10:0)-(v.grace?18:0)-(v.len<.4?6:0)
+     v.velocity=Math.max(30,Math.min(116,force))
+     // The adjacent takes are real dynamics, never pitch-shifted substitute keys.
+     v.layer=force<40?3:force<49?5:force<57?7:force<65?8:force<76?9:force<93?11:force<102?13:15
+     v.level=(.36+(v.velocity-30)*.0098)*(inner?.88:1)/Math.sqrt(1+(e.notes.length-1)*.19)
+     v.attack=.0011+Math.max(0,74-force)*.000048
+     v.treble=-Math.min(4,.35+Math.max(0,v.n-64)*.06+Math.max(0,70-force)*.027)
+     v.delay=Math.min(.011,(accomp?0:.002)+rank*.0013+(breath?.004:0)+[0,.002,.001,.003][i%4])
+     v.resonate=!v.grace&&!inner&&!dense&&v.len>=.45
+     v.breath=breath&&!v.grace
      v.gap=nextGap-v.len
      v.link=!v.grace&&Math.abs(v.gap)<.04&&next?.lead!==v.n&&i+1<end
-     v.dense=e.notes.length>=3||v.len<=.28
+     v.dense=dense
      let a=0,b=damp.length
      while(a<b){const m=(a+b)>>1;if(damp[m]<e.beat+v.len-.001)a=m+1;else b=m}
      v.lift=(damp[a]??Infinity)-e.beat
@@ -348,12 +420,14 @@ function pianoArticulation(v,unit){
  const delay=Math.min(v.delay,written*.12)
  const repeat=(v.restrike??Infinity)*unit
  const connected=v.link&&repeat>written+.01
- const pedal=v.grace||v.gap>.05||v.lift<=v.len+.001?0:
-  Math.min((v.lift-v.len)*unit,v.dense?.045:v.h?.080:.115,unit*.20)
- const hold=connected?.018:0
- const release=v.grace?.025:v.dense?.074:connected?.115:.092
- // Let the damped tail bridge a repeated key without stacking full attacks.
- const bridge=Math.min(release*.50,repeat*.21)
- const length=Math.max(.035,Math.min(written+hold+pedal+release-delay,repeat-delay+bridge))
- return {...v,delay,length,release:Math.min(release+pedal*.48,length*.60)}
+ const space=Math.max(0,(v.lift-v.len)*unit)
+ const pedal=v.grace||v.gap>.05||space<.001?0:
+  Math.min(space,v.dense?.028:v.h?.052:.106,unit*.17)
+ const hold=connected?Math.min(.028,written*.09):0
+ const lift=v.breath&&!connected&&v.len<1.6?Math.min(.035,written*.08):0
+ const release=v.grace?.026:v.n>=89?.28:v.dense?.062:connected?.114:v.h?.088:.126
+ const bridge=Math.min(release*.41,repeat*.17)
+ const length=Math.max(.035,Math.min(written+hold+pedal+release-delay-lift,repeat-delay+bridge))
+ const tailLimit=Math.max(0,Math.min(.48,repeat-written,space+.12))
+ return {...v,delay,length,tailLimit,resonate:v.resonate&&tailLimit>.08,release:Math.min(release+pedal*.48,length*.60)}
 }
