@@ -1,5 +1,5 @@
 const prefix='pianonote-'+self.registration.scope+'-'
-const version=prefix+'rhythm-coach-01'
+const version=prefix+'rhythm-coach-02'
 const base=self.registration.scope
 const files=['index.html', 'rhythm.js', 'piano.js', 'fingering.js', 'library.css', 'covers.css', 'vexflow.js', 'practice.js', 'midi.js', 'library.js', 'jsQR.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil((async()=>{

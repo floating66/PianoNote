@@ -8,7 +8,7 @@
 <link rel="icon" href="./icon-192.png">
 <link rel="manifest" href="./manifest.webmanifest">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#e6eaf1;color:#18191d;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;display:grid;place-items:center;min-height:100svh}main{width:min(100vw,410px);background:linear-gradient(#fff,#f4f5f9);padding:32px 24px;border-radius:38px;box-shadow:0 18px 60px #23385d18}header,section,footer,label{display:flex;align-items:center;justify-content:space-between}h1{font-size:31px;margin:0;letter-spacing:-1px}button,select{font:inherit;border:none;color:#0673ec;background:transparent;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.95)}header button{background:#eaf3ff;border-radius:24px;padding:10px 16px;font-size:14px;font-weight:600}article{position:relative;width:100%;aspect-ratio:360/285;margin:20px auto 0;text-align:center}svg{display:block}article svg{width:100%;touch-action:none;cursor:pointer}aside{position:absolute;top:30%;width:100%;pointer-events:none}strong{display:block;font:600 clamp(76px,24vw,102px)/1.1 Arial;letter-spacing:-6px;padding-right:6px}small{letter-spacing:2px;color:#767982;font-weight:600}section{position:absolute;bottom:0;width:82%;left:9%;font-weight:500}section button{width:48px;height:48px;background:white;border-radius:50%;box-shadow:0 3px 14px #25375c12;font:30px Arial}nav{display:flex;justify-content:center;gap:14px;margin:28px 0}i{width:12px;height:12px;background:#dce0e7;border-radius:20px}i:first-child{width:25px}i.on,#play{background:#087afa}div{background:white;border-radius:20px;padding:0 18px}label{height:55px}label+label{border-top:1px solid #eee}select{color:#686b75;text-align:right}input{appearance:none;width:48px;height:29px;border-radius:20px;background:#ccc;padding:2px;cursor:pointer}input:checked{background:#34c759}input:before{content:"";display:block;width:25px;height:25px;background:white;border-radius:50%;box-shadow:0 1px 4px #0002}input:checked:before{margin-left:19px}footer{justify-content:center;margin-top:26px}#play{border-radius:50%;color:white;width:78px;height:78px;display:grid;place-items:center;box-shadow:0 8px 22px #007aff38}@media(max-width:500px){body{background:#f4f5f9}main{width:100%;border-radius:0;min-height:100svh;box-shadow:none}article{max-width:360px}}
+*{box-sizing:border-box}body{margin:0;background:#e6eaf1;color:#18191d;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;display:grid;place-items:center;min-height:100svh}main{width:min(100vw,410px);background:linear-gradient(#fff,#f4f5f9);padding:32px 24px;border-radius:38px;box-shadow:0 18px 60px #23385d18}header,section,footer,label{display:flex;align-items:center;justify-content:space-between}h1{font-size:31px;margin:0;letter-spacing:-1px}button,select{font:inherit;border:none;color:#0673ec;background:transparent;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.95)}header button{background:#eaf3ff;border-radius:24px;padding:10px 16px;font-size:14px;font-weight:600}article{position:relative;width:100%;aspect-ratio:360/285;margin:20px auto 0;text-align:center}svg{display:block}article svg{width:100%;touch-action:none;cursor:pointer}aside{position:absolute;top:30%;width:100%;pointer-events:none}#num{display:block}small{letter-spacing:2px;color:#767982;font-weight:600}section{position:absolute;bottom:0;width:82%;left:9%;font-weight:500}section button{width:48px;height:48px;background:white;border-radius:50%;box-shadow:0 3px 14px #25375c12;font:30px Arial}nav{display:flex;justify-content:center;gap:14px;margin:28px 0}i{width:12px;height:12px;background:#dce0e7;border-radius:20px}i:first-child{width:25px}i.on,#play{background:#087afa}div{background:white;border-radius:20px;padding:0 18px}label{height:55px}label+label{border-top:1px solid #eee}select{color:#686b75;text-align:right}input{appearance:none;width:48px;height:29px;border-radius:20px;background:#ccc;padding:2px;cursor:pointer}input:checked{background:#34c759}input:before{content:"";display:block;width:25px;height:25px;background:white;border-radius:50%;box-shadow:0 1px 4px #0002}input:checked:before{margin-left:19px}footer{justify-content:center;margin-top:26px}#play{border-radius:50%;color:white;width:78px;height:78px;display:grid;place-items:center;box-shadow:0 8px 22px #007aff38}@media(max-width:500px){body{background:#f4f5f9}main{width:100%;border-radius:0;min-height:100svh;box-shadow:none}article{max-width:360px}}
 </style>
 <main aria-label="首页节拍器">
 <span class="switches">
@@ -45,12 +45,12 @@ tap.onclick=()=>{let t=performance.now();if(t-taps.at(-1)>2200)taps=[];taps.push
 function light(k){dots.innerHTML=Array.from({length:parseInt(meter.value)},(_,i)=>'<i class="'+(i===k?'on':'')+'"></i>').join('')}
 meter.onchange=()=>{beat=0;light(0)};
 const metronomeClicks=new Set()
-function playClick(osc,gain,when,clicks){
+function playClick(osc,gain,when,clicks,duration=.18){
  const end=()=>{osc.disconnect();gain.disconnect();clicks.delete(cancel)}
  const cancel=()=>{osc.stop();end()}
  clicks.add(cancel)
  osc.onended=end
- osc.connect(gain).connect(ctx.destination);osc.start(when);osc.stop(when+.18)
+ osc.connect(gain).connect(ctx.destination);osc.start(when);osc.stop(when+duration)
 }
 let studyPulse
 function tick(){
@@ -424,7 +424,7 @@ const drill=(()=>{
  const alteration=x=>x.a||x.p?.a||0
  function skill(x){
   if(x.type==='line')return x.form
-  if(x.type==='pulse')return x.pattern
+  if(x.type==='pulse')return Rhythm.skill(x)
   if(x.type==='read')return x.j+':'+alteration(x)
   if(x.type==='step')return x.p.l+':'+x.p.a
   return x.type+':'+(x.key||x.n||'')
@@ -791,23 +791,24 @@ const drill=(()=>{
   const opts=(label,key,list,labels=list)=>'<b>'+label+'</b><div class="beatChoice">'+list.map((v,i)=>
     '<button type="button" data-'+key+'="'+v+'" aria-pressed="'+(plan[key]===v)+'">'+labels[i]+'</button>').join('')+'</div>'
   function options(){
-   const symbols=Rhythm.codes(plan.meter)
-   dialog.innerHTML='<div class="beatTitle"><button data-cancel>取消</button><strong id="beatTitle">节奏设置</strong><button data-apply>应用</button></div><div class="beatOptions">'+
-    opts('难度','level',[0,1,2,3],Rhythm.levels)+
+   const ties=[['beat','跨拍延音'],['bar','跨小节延音']]
+   dialog.innerHTML='<div class="beatTitle"><button data-cancel>取消</button><h2 id="beatTitle">节奏设置</h2><button data-apply>应用</button></div>'+
+    '<div class="beatOptions">'+opts('难度','level',[0,1,2,3],Rhythm.levels)+
     opts('拍号','meter',Rhythm.meters)+opts('每题小节数','bars',[2,3,4])+
-    '<div class="beatTypesTitle"><b>节奏型 · 可多选</b><button data-clear>清空</button><button data-reset>恢复预设</button></div>'+
-    '<div class="beatTypes">'+symbols.map(c=>'<button data-code="'+c+'" aria-pressed="'+plan.types.includes(c)+'">'+Rhythm.all[c][0]+'</button>').join('')+'</div>'+
-    '<p id="beatRule" role="status"></p></div>'
-   dialog.querySelectorAll('[data-code]').forEach(Rhythm.preview)
+    '<div class="beatTypesTitle"><b>节奏型 · 多选</b><button data-clear>清空</button><button data-reset>恢复预设</button></div>'+
+    '<div class="beatTypes pair tieChoices">'+ties.map(([key,name])=>'<button data-tie="'+key+'">'+name+'</button>').join('')+'</div>'+
+    Rhythm.groups(plan.meter).map(([label,codes])=>'<div class="beatFamily">'+label+'</div><div class="beatTypes'+(codes.length===4?' pair':'')+'">'+
+     [...codes].map(c=>'<button data-code="'+c+'">'+Rhythm.all[c][0]+'</button>').join('')+'</div>').join('')+
+    '<p class="beatHint">优先练所选节奏，再多练易错项。只更新未答题。</p></div><p id="beatRule" role="status"></p>'
+   dialog.querySelectorAll('[data-code],[data-tie]').forEach(Rhythm.preview)
    check()
   }
   function check(){
-   const ok=Rhythm.valid(plan)
-   dialog.querySelector('[data-apply]').disabled=!ok
-   const line=dialog.querySelector('#beatRule')
-   line.classList.toggle('invalid',!ok)
-   line.textContent=ok?'先覆盖所选节奏，再多练易错组合。应用后只更新未答题。':
-    !plan.types?'请至少选择一种节奏。':'所选节奏无法全部排进这个拍号，请补选四分或八分音符，或更换拍号。'
+   dialog.querySelectorAll('[data-code]').forEach(b=>b.setAttribute('aria-pressed',plan.types.includes(b.dataset.code)))
+   dialog.querySelectorAll('[data-tie]').forEach(b=>b.setAttribute('aria-pressed',Rhythm.wants(plan,b.dataset.tie)))
+   const error=Rhythm.issue(plan)
+   dialog.querySelector('[data-apply]').disabled=!!error
+   dialog.querySelector('#beatRule').textContent=error
   }
   dialog.onclick=e=>{
    const btn=e.target.closest('button')
@@ -818,23 +819,29 @@ const drill=(()=>{
     if(!Rhythm.valid(plan))return
     dialog.close()
     const old=state.pulsePlan
-    if(plan.level===old.level&&plan.meter===old.meter&&plan.bars===old.bars&&plan.types===old.types)return
+    if(plan.level===old.level&&plan.meter===old.meter&&plan.bars===old.bars&&plan.types===old.types&&plan.ties===old.ties)return
     practiceStats.pause()
     state.pulsePlan=plan
     renewPulse(state.daily[3],true);renewPulse(state.extras[3],true)
     save();draw();return
    }
+   if(d.tie){
+    const selected=['beat','bar'].filter(key=>Rhythm.wants(plan,key)!==(key===d.tie))
+    plan.ties=selected.length===2?'both':selected[0]||''
+    check();return
+   }
    if(d.code||'clear' in d||'reset' in d){
     const types=new Set(plan.types)
     if(d.code)types.has(d.code)?types.delete(d.code):types.add(d.code)
-    plan.types='reset' in d?Rhythm.preset(plan.level,plan.meter).types:'clear' in d?'':Rhythm.codes(plan.meter).filter(c=>types.has(c)).join('')
-    dialog.querySelectorAll('[data-code]').forEach(b=>b.setAttribute('aria-pressed',plan.types.includes(b.dataset.code)))
+    if('reset' in d)Object.assign(plan,Rhythm.preset(plan.level,plan.meter,plan.bars))
+    else if('clear' in d)Object.assign(plan,{types:'',ties:''})
+    else plan.types=Rhythm.codes(plan.meter).filter(c=>types.has(c)).join('')
     check();return
    }
    if(d.bars)plan.bars=+d.bars
    if(d.level!==undefined)Object.assign(plan,Rhythm.preset(+d.level,plan.meter,plan.bars))
    if(d.meter){
-    if((plan.meter==='6/8')!==(d.meter==='6/8'))plan.types=Rhythm.preset(plan.level,d.meter).types
+    if((plan.meter==='6/8')!==(d.meter==='6/8'))Object.assign(plan,Rhythm.preset(plan.level,d.meter,plan.bars))
     plan.meter=d.meter
    }
    options()
@@ -863,14 +870,15 @@ const drill=(()=>{
    const stats=[['early','抢拍'],['late','拖拍'],['miss','漏拍']].map(([key,title])=>{
     const n=marks.filter(v=>v===key).length
     return n?'<span class="'+key+'">'+title+' '+n+'</span>':''
-   }).join('')+(report?.extra?'<span class="miss">多按 '+report.extra+'</span>':'')
+   }).join('')+(report?.restrikes?'<span class="miss">延音重敲 '+report.restrikes+'</span>':'')+
+    (report?.extra>(report?.restrikes||0)?'<span class="miss">多按 '+(report.extra-(report.restrikes||0))+'</span>':'')
    const hits=report?'对拍 '+report.hits+' / '+report.count:g.lastOK?'答对了':'再练一次'
    controls='<span class="beatResult"><b>'+(sub?'重练 · ':'')+hits+'</b>'+stats+'</span>'+
     '<span class="beatActions"><button onclick="drill.repeatPulse()">再打一次</button>'+nextButton(g)+'</span>'
   }else{
    controls='<span class="beatSettings"><button aria-label="减速" onclick="drill.bpm(-4)">−</button><b>'+(meter==='6/8'?'♩. ':'')+speed+' BPM</b><button aria-label="加速" onclick="drill.bpm(4)">＋</button></span>'+
     '<button id="beatPad" type="button">开始打拍</button>'+
-    '<span id="beatStatus" role="status">'+(sub?'重练不计分 · ':'')+'预备 '+Rhythm.beats(meter)+' 拍后，按谱点按</span>'+
+    '<span id="beatStatus" role="status">'+(sub?'重练不计分 · ':'')+'预备 '+Rhythm.beats(meter)+' 拍后，'+(x.ties?.length?'延音线只敲第一个音':'按谱点按')+'</span>'+
     '<span class="pulseTools"><button onclick="drill.runPulse(\'listen\')">听示范</button><button onclick="drill.runPulse(\'calibrate\')">校准 · '+latency()+' ms</button>'+
     (sub?'<button onclick="drill.next()">下一题</button>':'')+'</span>'+
     '<button class="beatStop" onclick="drill.cancelPulse()">停止</button>'
@@ -924,14 +932,25 @@ const drill=(()=>{
    const num=calibration?4:Rhythm.beats(Rhythm.meterOf(x)),bars=calibration?1:Rhythm.parts(x).length
    const u=p.unit,start=ctx.currentTime+.14
    p.zero=start+num*u
-   p.times=calibration?[0,u,2*u,3*u]:Rhythm.notes(x).filter(b=>!b.rest).map(b=>b.t*u)
+   const attacks=calibration?[]:Rhythm.attacks(x)
+   p.times=calibration?[0,u,2*u,3*u]:attacks.map(n=>n.t*u)
    const sound=(time,f,amp)=>{
     const o=ctx.createOscillator(),gain=ctx.createGain()
     o.frequency.value=f;gain.gain.setValueAtTime(amp,time);gain.gain.exponentialRampToValueAtTime(.0001,time+.07)
     playClick(o,gain,time,p.sounds)
    }
    for(let i=0;i<num*(bars+1);i++)sound(start+i*u,i%num?780:1200,demo&&i>=num ? .055 : .17)
-   if(demo)for(const t of p.times)sound(p.zero+t,430,.35)
+   if(demo)for(const n of attacks){
+    const time=p.zero+n.t*u
+    if(!n.tieOut){sound(time,430,.35);continue}
+    const o=ctx.createOscillator(),gain=ctx.createGain(),length=n.hold*u
+    o.frequency.value=430
+    gain.gain.setValueAtTime(.35,time)
+    gain.gain.exponentialRampToValueAtTime(.072,time+.06)
+    gain.gain.setValueAtTime(.065,time+length-.05)
+    gain.gain.exponentialRampToValueAtTime(.0001,time+length-.01)
+    playClick(o,gain,time,p.sounds,length)
+   }
    status.textContent=demo?'听示范':calibration?'预备四拍后，跟节拍点按四次':'预备 '+num+' 拍后，按谱点按'
    pad.textContent=demo?'停止示范':'预备'
    let last=-2
@@ -999,6 +1018,12 @@ const drill=(()=>{
   if(!state?.learning)state={...state,learning:seedLearning()}
   for(const k of tracks)state.learning[k]??={prior:{n:0,solo:0},recent:[]}
   if(!Rhythm.valid(state.pulsePlan))state.pulsePlan=Rhythm.preset()
+  const saved=state.pulsePlan
+  // Move untouched presets forward, but keep the user's own palettes and graded questions.
+  const previous=saved.meter==='6/8'?['leu','leuvo','euvojk','euvojks']:['QHE','QHERODS','QERODSABJV','ERODSABJVT']
+  const upgrade=saved.ties===undefined&&saved.types===previous[saved.level]
+  if(upgrade)state.pulsePlan=Rhythm.preset(saved.level,saved.meter,saved.bars)
+  else saved.ties??=''
   if(state.date!==dayKey()){
    kind='daily'
    state={date:dayKey(),pulsePlan:state.pulsePlan,learning:state.learning,review:state.review||{},extras:{}}
@@ -1006,8 +1031,8 @@ const drill=(()=>{
    save()
   }
   if(!state.daily[3]){state.daily[3]=group(rhythms());save()}
-  const updated=renewPulse(state.daily[3])
-  if(renewPulse(state.extras[3])||updated)save()
+  const updated=renewPulse(state.daily[3],upgrade)
+  if(renewPulse(state.extras[3],upgrade)||updated||upgrade)save()
   // Extend in-progress 12-question sessions without regrading earlier answers.
   for(const g of [state.daily[0],state.extras[0]]){
    if(g?.items.length===12){g.items.push(...reading(g.items));save()}
@@ -1016,7 +1041,7 @@ const drill=(()=>{
  // Restore the original key order after a JSONB round trip, including legacy review IDs.
  function ident(x){
   if(x.type==='line')return JSON.stringify([x.type,x.form,x.key,x.seq.map(group=>group.map(p=>[p.bass,p.j,p.n]))])
-  if(x.type==='pulse')return 'pulse:'+(x.meter?x.meter+':':'')+x.pattern
+  if(x.type==='pulse')return 'pulse:'+(x.meter?x.meter+':':'')+Rhythm.skill(x)
   const {m,type,bass,j,n,a,p,d,key,slots,n2,correct,text,why}=x
   const ordered=type==='read'?{m,type,bass,j,n,a}:type==='step'?{m,type,p:{o:p.o,l:p.l,a:p.a},d}:
    type==='interval'?{m,type,n,n2,d,correct}:type==='choice'?{m,type,text,correct,why}:{m,type,key,slots,n}
@@ -1302,8 +1327,8 @@ const drill=(()=>{
   <p><b>下组识谱 · 独立答对用时中位数</b>${insights()}</p>
   <p><b>今日练习</b>识谱 20 题、音程 12 题、乐理 3 题、节奏 5 题。高低音谱表分别进阶。加练可提前体验连续识谱。</p>
   <p><b>作答</b>键盘以 c¹ 定位，左右滑动换音区。连续识谱从左到右弹，同拍可分开按。显示音名、看提示和听节奏示范都计为辅助。</p>
-  <p><b>节奏</b>先听一小节，再按谱点按或弹任意琴键。6/8 拍用附点四分音符打两大拍。绿点表示准确，早、晚、漏对应抢拍、拖拍和漏拍，＋表示多按。校准时预备四拍后跟拍四次。</p>
-  <p><b>出题</b>难度决定默认节奏型和组合密度。每日 5 题优先覆盖勾选的节奏，再多练近期易错项，可插入 1 道符合设置的到期题。只计首次作答。</p>
+  <p><b>节奏</b>先听一小节，再按谱点按或弹任意琴键。6/8 拍用附点四分音符打两大拍。延音线连着的音只敲第一个，后面的音继续数拍，不用长按。绿点表示准确，早、晚、漏对应抢拍、拖拍和漏拍，＋表示多按。校准时预备四拍后跟拍四次。</p>
+  <p><b>出题</b>提高加入跨拍延音，挑战还会跨小节。两项可分别开关。每日 5 题优先覆盖勾选的节奏，再多练近期易错项，可插入 1 道符合设置的到期题。只计首次作答。</p>
   <p><b>标记与复习</b>点一次 ★ 表示需要推导，点两次 ★★ 表示反复思考，再点取消。错题和辅助题次日复习。按独立答题表现和个人速度调整间隔，部分到期题会编入今日练习。</p>
   <p><b>加练</b>点左上角标题切换加练和复习。加练、复习和自由试听不计入今日进度。</p>
   <p><b>钢琴音源 · Yamaha C5</b><a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a> · Alexander Holm · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> · 已选层、均衡、裁剪和转码。</p>
@@ -2814,23 +2839,36 @@ if('serviceWorker' in navigator && window.isSecureContext){
 #pulseSetup::backdrop{background:#15152253}
 #pulseSetup button{background:none;color:#066cd8;min-height:40px;font:inherit;padding:0 4px;touch-action:manipulation}
 #pulseSetup button:disabled{opacity:.4}
-#pulseSetup .beatTitle{display:flex;justify-content:space-between;align-items:center;font-size:16px;padding:10px 16px;position:sticky;top:0;background:#fff;z-index:1;border-bottom:1px solid #ebebf1}
-#pulseSetup .beatTitle strong{font-size:18px}
-#pulseSetup button[data-apply]{font-weight:650}
+#pulseSetup .beatTitle{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;font-size:16px;padding:10px 16px;position:sticky;top:0;background:#fff;z-index:1;border-bottom:1px solid #ebebf1}
+#pulseSetup #beatTitle{margin:0;padding:0;font:650 18px/1.4 system-ui,sans-serif;letter-spacing:normal;text-align:center;white-space:nowrap}
+#pulseSetup button[data-cancel]{justify-self:start}
+#pulseSetup .beatTitle button{min-width:44px}
+#pulseSetup button[data-apply]{justify-self:end;font-weight:650}
 #pulseSetup .beatOptions{padding:0 18px calc(13px + env(safe-area-inset-bottom))}
 #pulseSetup .beatOptions b{display:block;font-size:15px;margin:15px 0 7px}
 #pulseSetup .beatChoice{display:flex;border-radius:14px;background:#eeeef3;padding:3px}
 #pulseSetup .beatChoice button{flex:1;min-height:37px;border-radius:11px;color:#35353c;font-size:15px}
 #pulseSetup .beatChoice button[aria-pressed=true]{box-shadow:0 1px 5px #20254122;color:#006bd8;font-weight:650;background:#fff}
-#pulseSetup .beatTypesTitle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;padding:0;border:0}
+#pulseSetup .beatTypesTitle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:17px;padding:7px 0 3px;border-top:1px solid #ebebf1;border-radius:0}
 #pulseSetup .beatTitle{border-radius:0}
 #pulseSetup .beatTypesTitle b{margin:0 auto 0 0}
 #pulseSetup .beatTypesTitle button{font-size:13px;padding:0}
-#pulseSetup .beatTypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#pulseSetup .beatTypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0}
 #pulseSetup .beatTypes button{border-radius:13px;background:#f2f2f7;color:#555660;font-size:14px;min-height:42px}
 #pulseSetup .beatTypes button[aria-pressed=true]{color:#0060c5;background:#e5f1ff;box-shadow:inset 0 0 0 1.25px #6cadff;font-weight:600}
 #pulseSetup p{margin:14px 0 8px;font-size:13px;line-height:1.5;color:#676872}
-#pulseSetup p.invalid{color:#bc333a}
+#pulseSetup .beatFamily{font-size:13px;font-weight:550;color:#646673;margin:16px 0 7px 2px;padding:0}
+#pulseSetup .beatTypes.pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#pulseSetup .beatTypes.tieChoices button{display:flex;gap:5px;align-items:center;justify-content:center;min-height:52px}
+#pulseSetup .tieChoices svg{width:58px;max-width:100%}
+#pulseSetup .tieChoices span{flex-basis:40%;min-width:0}
+#pulseSetup #beatRule{position:sticky;bottom:0;background:#fff4ef;color:#a23918;margin:0;padding:10px 18px calc(10px + env(safe-area-inset-bottom))}
+#pulseSetup #beatRule:empty{display:none}
+@media(max-width:357px){
+ #pulseSetup .beatOptions{padding-inline:12px}
+ #pulseSetup .beatTypes.tieChoices button{gap:2px;font-size:12px}
+ #pulseSetup .beatTypes.tieChoices span{flex-basis:38%}
+}
 @media(min-height:850px) and (min-width:620px){#pulseSetup{margin:auto;border-radius:26px}}
 @media(max-height:745px){
  #shell .dailyPage .pulse .response{gap:5px;margin-top:8px}
@@ -2873,7 +2911,8 @@ if('serviceWorker' in navigator && window.isSecureContext){
 }
 
 #pulseSetup .beatTypes button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:66px}
-#pulseSetup .beatTypes svg{display:block;width:auto;height:34px;max-width:100%}
+#pulseSetup .beatTypes span{max-width:100%;min-width:0}
+#pulseSetup .beatTypes svg{display:block;width:auto;height:37px;max-width:100%;margin:auto}
 #pulseSetup .beatTypes button[aria-pressed=true] svg{filter:invert(29%) sepia(95%) saturate(1680%) hue-rotate(195deg)}
 #shell .dailyPage .pulse.graded .beatBar svg{max-height:95px!important}
 #shell .dailyPage .pulse.graded .beatBars{gap:6px}
