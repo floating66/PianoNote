@@ -352,3 +352,23 @@ dialog.fpDialog{
 
 
 .pn .songPlay svg,.pn .songArt svg,.pn .pnCover svg{fill:currentColor;stroke-width:1}.pn .songMore svg{stroke-width:3}
+
+/* MIDI uses the existing sheet and stage, with no extra toolbar row. */
+#midiSheet [hidden],#pnFeedback[hidden]{display:none}
+#midiSheet #midiPorts:not([hidden]){display:block;width:100%;background:white;border:0;border-top:1px solid #eeeef2;border-radius:0;height:52px;font:inherit;color:#202128;min-width:0;padding:0 3px}
+#midiSheet .midiGroup button{cursor:pointer;color:#066fe7}
+#midiSheet .midiGroup button:disabled{opacity:.5}
+#midiSheet .midiGroup button#midiOff{color:#cd3542}
+#midiSheet #midiHint{font-size:14px;line-height:1.55;margin-top:12px;color:#636370}
+#midiSheet #midiTest{white-space:pre-wrap;max-width:70%;font-size:16px;color:#156fd7}
+.midiOnline #midiStatus,.midiOnline .midiOpen{color:#08784e}
+.midiOnline #pnStage [data-midi-open],.midiOnline .midiOpen{background:#e1f6ed;color:#08784e}
+#pnStage .pnTitle{min-width:0}
+#pnStage #pnStart.preparing{background:#1e7858}
+@media(max-width:420px){#pnStage .pnTitle b{font-size:14px}}
+#pnStage #pnKeys button.midiDown:not(.wrong),#shell .dailyPage .response .readKeys button.midiDown:not(.missedKey){background:#0e9367;color:white;box-shadow:inset 0 -4px #08684b}
+#pnStage #pnKeys button.wrong{background:#d63845;color:white}
+#pnFeedback{position:absolute;z-index:5;top:calc(98px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#b72836;color:white;pointer-events:none;padding:5px 13px;border-radius:22px;font-size:14px;font-weight:600}
+.pnBreakdown{font-size:14px;color:#973c20;text-align:center}
+@media(max-width:370px){#pnStage .pnRound{width:32px;height:32px}.pnActions{gap:3px}}
+@media(max-height:500px){#pnFeedback{top:52px}}

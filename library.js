@@ -316,6 +316,7 @@ const Library=(()=>{
    // Keep the playhead as one unit. A more recent run may start earlier.
    const latest=same(before,a)?b:same(before,b)||a.when>b.when?a:b
    const merged={...latest,errors:counters(before?.errors,a.errors,b.errors,'错音次数')||{}}
+   if(a.issues||b.issues)merged.issues=counters(before?.issues,a.issues||{},b.issues||{},'跟练错因')||{}
    if(a.passes||b.passes)merged.passes=mapFields(a.passes,b.passes,i=>
     [...new Map([...(a.passes?.[i]||[]),...(b.passes?.[i]||[])].map(v=>[v.id,v])).values()]
      .sort((x,y)=>x.id.localeCompare(y.id)).slice(-6))
@@ -584,14 +585,17 @@ const Library=(()=>{
    if(!bars[i])continue
    const recent=p?.passes?.[i]||[],old=p?.errors?.[i]||0
    if(!recent.length){
-    if(old)scores.push([+i,'错 '+Number(old)+' 次',Math.min(.45,old*.06)])
+    const kinds=Object.keys(descriptions).filter(k=>p.issues?.[i+':'+k]).map(k=>descriptions[k])
+    if(old)scores.push([+i,(kinds.join('、')||'错')+' '+Number(old)+' 次',Math.min(.45,old*.06)])
     continue
    }
-   const missed=r=>r.fail+r.late>0
+   // Older attempts stored late hits separately from errors.
+   const mistakes=r=>r.fail+(r.early==null?r.late||0:0)
+   const missed=r=>mistakes(r)>0
    const count=recent.filter(missed).length
    if(!count||recent.length>=3&&!recent.slice(-3).some(missed))continue
-   const weight=recent.slice().reverse().reduce((s,r,j)=>s+(.6**j)*((r.fail+r.late)/(r.total||1)+.3*Number(missed(r))),0)
-   const issue=recent.some(r=>r.fail)?'错音或漏音':'节奏偏晚'
+   const weight=recent.slice().reverse().reduce((s,r,j)=>s+(.6**j)*(mistakes(r)/(r.total||1)+.3*Number(missed(r))),0)
+   const issue=Object.keys(descriptions).filter(k=>recent.some(r=>r[k])).map(k=>descriptions[k]).join('、')||'错音或漏音'
    scores.push([+i,issue+' · '+count+'/'+recent.length+' 遍',weight])
   }
   return scores.sort((a,b)=>b[2]-a[2]).slice(0,4)
@@ -815,7 +819,11 @@ const Library=(()=>{
  }
  function stop(){
   restartAttempt()
-  playRun++;loadingPiano=false
+  cancelChord();playRun++;loadingPiano=false
+  readyAt=prep=0
+  $('#pnStart')?.classList.remove('preparing')
+  const badge=$('#pnFeedback')
+  if(badge)badge.hidden=true
   recital?.stop();recital=null
   timers.forEach(clearTimeout);timers=[];running=false
   clearTimeout(stepTimer);clearInterval(waitTimer)
@@ -991,7 +999,7 @@ const Library=(()=>{
   // A final bar of sustained ties has no new attack. Seek its sounding event.
   if(next===-1)next=events.length-1
   if(next<0)return
-  stop();at=next;held.clear();complete=false;paint(-1,true);waitClick()
+  stop();at=next;resetHeld();complete=false;paint(-1,true);waitClick()
  }
  function choices(items,attr,action){
   return items.map(([n,label])=>btn(label,action+'('+JSON.stringify(n).replaceAll('"',"'")+')','','data-'+attr+'="'+n+'"')).join('')
@@ -1019,7 +1027,7 @@ const Library=(()=>{
   if(!events.length&&hand!==2){hand=2;build()}
   if(!events.length)return note('这段没有可练习的音符')
   stop();destroyPaper();if(run)togglePlay();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
-  complete=false;held.clear();fails=total=at=0;clickOn=false;showKeys=true
+  complete=false;resetHeld();mistakes={};fails=total=at=0;clickOn=false;showKeys=true
   if(!range&&p&&!p.done){
    const t=p.t*(focus.factor||1)
    at=events.findIndex(x=>x.bar===p.bar&&x.t>=t)
@@ -1028,14 +1036,14 @@ const Library=(()=>{
   document.body.classList.add('studying');root.hidden=false
   const glyph=PracticeUI.icon
   root.innerHTML='<div class="pnTop">'+btn(glyph('back'),'exit()','pnRound',focus.builtIn?'aria-label="返回教材"':'aria-label="返回曲库"')+
-    '<div class="pnTitle"><b>'+esc(focus.title)+'</b><small id="pnCount"></small></div>'+
-    '<div class="pnActions">'+(focus.data.pages.length?btn(glyph('score'),'original()','pnRound','id="pnOriginal"'):'')+
+    '<div class="pnTitle"><b>'+esc(focus.builtIn?focus.title.replace(' · Op. ',' '):focus.title)+'</b><small id="pnCount"></small></div>'+
+    '<div class="pnActions"><button type="button" class="pnRound" data-midi-open aria-label="MIDI 连接钢琴" aria-haspopup="dialog" onclick="PianoMidi.open()">'+usbGlyph+'</button>'+(focus.data.pages.length?btn(glyph('score'),'original()','pnRound','id="pnOriginal"'):'')+
     btn(glyph('keys'),'keys()','pnRound','id="pnKeyToggle" aria-label="收起键盘" aria-pressed="true"')+
     btn(glyph('reset'),'reset()','pnRound','aria-label="重练"')+'</div></div>'+
     '<div class="pnChooser">'+btn('循环','repeat()','','id="pnLoop" aria-label="循环选段" aria-pressed="'+loop+'"')+
     '<div class="pnModes" role="group" aria-label="跟练模式">'+choices([['wait','等待'],['tempo','节奏'],['demo','示范']],'mode','setMode')+'</div>'+
     '<div class="pnHands" role="group" aria-label="声部">'+choices([[2,'双手'],[0,'右手'],[1,'左手']],'part','switchHand')+'</div></div>'+
-    '<div class="pnLine"><i id="pnFill"></i></div><div id="pnMusic"></div>'+
+    '<div class="pnLine"><i id="pnFill"></i></div><div id="pnMusic"></div><span id="pnFeedback" role="status" hidden></span>'+
     '<div class="pnDock"><div class="pnControls">'+
     btn(glyph('tempo')+'<b id="pnBPM"></b><small>BPM</small>'+glyph('down'),'tempoPanel()','','id="pnTempo" aria-haspopup="dialog" aria-expanded="false"')+
     '<select id="pnLayout" aria-label="每行小节数" onchange="Library.lines(+this.value)"><option value="0">自动分行</option>'+[1,2,3,4].map(n=>'<option value="'+n+'">'+n+' 小节/行</option>').join('')+'</select>'+
@@ -1094,12 +1102,18 @@ const Library=(()=>{
    const bpm=markedSpeed(at?ev.bar:low)
    if(speed!==bpm){displaySpeed(bpm);if(mode==='wait'&&clickOn)waitClick()}
   }
-  $('#pnStart').textContent=complete?'再练':mode==='wait'?'听音':loadingPiano?'加载中':running?'暂停':'开始'
+  $('#pnStart').textContent=prep?'预备 '+prep:complete?'再练':mode==='wait'?'听音':loadingPiano?'加载中':running?'暂停':'开始'
   $('#pnFill').style.width=100*(complete?1:at/events.length)+'%'
   $('#pnCount').textContent=(complete?'完成':(ev.bar+1)+' / '+a.length+' 小节')+(total?' · '+pct(total-fails,total):'')
   if(complete){
    destroyPaper();delete panel.dataset.preview
    panel.innerHTML='<div class="pnEmpty"><b>'+(mode==='demo'?'示范结束':'练习完成')+'</b>'+tag(total?'正确 '+(total-fails)+' / '+total+' 次':'已到选段结尾')+btn('再来一次','reset()','pnPrimary')+'</div>'
+   if(mode!=='demo'&&fails){
+    const breakdown=document.createElement('p')
+    breakdown.className='pnBreakdown'
+    breakdown.textContent=Object.entries(descriptions).filter(([key])=>mistakes[key]).map(([key,text])=>text+' '+mistakes[key]).join(' · ')
+    panel.querySelector('button').before(breakdown)
+   }
    k.hidden=true;return
   }
   k.hidden=!showKeys
@@ -1109,6 +1123,7 @@ const Library=(()=>{
   if(!showKeys)return
   for(const el of k.children){
    const n=+el.dataset.pitch
+   el.classList.toggle('midiDown',mode!=='demo'&&PianoMidi.active(n))
    el.classList.toggle('need',ns.includes(n));el.classList.toggle('wrong',n===bad);el.classList.toggle('got',held.has(n))
   }
   if(ns.length){
@@ -1120,7 +1135,7 @@ const Library=(()=>{
  }
  function advance(){
   if(events[at+1]?.bar!==events[at]?.bar)finishBar()
-  at++;held.clear()
+  at++;resetHeld()
   if(at>=events.length){
    if(loop){
     finishLoop()
@@ -1132,16 +1147,44 @@ const Library=(()=>{
   }
   rememberPosition(complete);paint()
  }
- function grade(good){
-  const event=events[at]
-  if(!pass)pass={id:Date.now()+'-'+Math.random().toString(36).slice(2),bar:event.bar,partial:events[at-1]?.bar===event.bar,total:0,fail:0,late:0}
-  pass.total++
-  if(!good){pass.fail++;clean=false}
-  else if(mode==='tempo'){
-   const late=(position-event.tick)/(speed*8)+ctx.currentTime-clock
-   if(late>Math.min(.18,12/speed)){pass.late++;clean=false}
+ const descriptions={wrong:'错音',early:'抢拍',late:'拖拍',miss:'漏音'}
+ let mistakes={},hintTimer
+ const pendingChord=new Set()
+ function resetHeld(){held.clear();pendingChord.clear()}
+ function flash(reason,n){
+  notice(descriptions[reason]+' · '+nameOf(n),750)
+ }
+ function notice(text,ms){
+  const badge=$('#pnFeedback')
+  if(!badge)return
+  clearTimeout(hintTimer)
+  badge.textContent=text
+  badge.hidden=false
+  hintTimer=setTimeout(()=>{badge.hidden=true},ms)
+ }
+ window.addEventListener('pn-midi-lost',()=>{
+  if(!root.hidden&&!complete&&mode!=='demo')notice('MIDI 已断开',3000)
+ })
+ window.addEventListener('pn-midi-ready',()=>{
+  if(!root.hidden&&$('#pnFeedback')?.textContent==='MIDI 已断开')$('#pnFeedback').hidden=true
+ })
+ function grade(reason,n){
+  const event=events[at],good=reason==='ok'
+  if(!pass)pass={id:Date.now()+'-'+Math.random().toString(36).slice(2),bar:event.bar,partial:events[at-1]?.bar===event.bar,total:0,fail:0,late:0,early:0,miss:0,wrong:0}
+  total++;pass.total++
+  if(!good){
+   fails++;clean=false;pass.fail++;pass[reason]++
+   mistakes[reason]=(mistakes[reason]||0)+1
+   flash(reason,n)
+   const obj=progress(),p=obj[focus.id]
+   if(p){
+    p.errors[event.bar]=(p.errors[event.bar]||0)+1
+    const issues=p.issues??={}
+    const key=event.bar+':'+reason
+    issues[key]=(issues[key]||0)+1
+    save('pn.progress',obj)
+   }
   }
-  total++;if(!good){fails++;const obj=progress(),ev=events[at];if(obj[focus.id]){const x=obj[focus.id].errors;x[ev.bar]=(x[ev.bar]||0)+1;save('pn.progress',obj)}}
   logAnswer(good)
  }
  function hit(n){
@@ -1149,14 +1192,75 @@ const Library=(()=>{
   checkKey(n)
   partAudio.play(n)
  }
- function checkKey(n){
-  if(mode==='tempo'&&(!running||!played)||held.has(n))return
-  const correct=events[at].ns.includes(n)
-  rememberPosition();grade(correct)
-  if(!correct){paint(n);return}
-  held.add(n)
-  if(held.size===events[at].ns.length&&mode==='wait')advance();else paint()
+ function closeEvent(){
+  const ev=events[at]
+  if(held.size<ev.ns.length){
+   rememberPosition()
+   for(const n of ev.ns)if(!held.has(n))grade('miss',n)
+  }
+  played=false;advance()
  }
+ // Attribute an anticipatory attack to the next event only within its
+ // half-interval. Both the visual clock and MIDI use the score tempo map.
+ function rhythm(n,ms){
+  const lead=Math.max(0,readyAt-ctx.currentTime)
+  if(lead>.28)return null
+  if(!lead)updateClock()
+  const lag=PianoMidi.latency(ms)+lead
+  let ev=events[at],next=events[at+1]
+  while(running&&next){
+   const gap=secondsBetween(ev.tick,next.tick)
+   const until=secondsBetween(position,next.tick)+lag
+   if(until>0&&(!next.ns.includes(n)||until>Math.min(.28,gap*.5)))break
+   closeEvent()
+   ev=events[at];next=events[at+1]
+  }
+  const delta=secondsBetween(ev.tick,position)-lag
+  if(delta<-.28||position>=events.end)return null
+  const near=Math.min(at?secondsBetween(events[at-1].tick,ev.tick):Infinity,
+   secondsBetween(ev.tick,next?.tick??events.end))
+  return PianoMidi.timing(delta,follow?speedAt(ev.tick):speed,near)
+ }
+ function checkKey(n,midi=false,ms){
+  if(mode==='tempo'&&!running)return
+  const timing=mode==='tempo'?rhythm(n,ms):'ok'
+  if(!timing||held.has(n))return
+  const ev=events[at]
+  if(!ev.ns.includes(n)){
+   rememberPosition();grade('wrong',n);paint(n);return
+  }
+  held.add(n)
+  if(mode==='wait'&&midi){
+   // Do not award separate taps for a physical chord. A held key can
+   // complete it, a pedal or a released key cannot.
+   pendingChord.add(n)
+   if(held.size<ev.ns.length){paint();return}
+  }
+  rememberPosition()
+  for(const p of pendingChord)grade('ok',p)
+  if(!pendingChord.has(n))grade(timing,n)
+  pendingChord.clear()
+  if(held.size===ev.ns.length&&mode==='wait')advance();else paint()
+ }
+ function cancelChord(){
+  for(const n of pendingChord)held.delete(n)
+  pendingChord.clear()
+ }
+ window.addEventListener('pn-midi-pause',()=>{
+  if(root.hidden||complete||mode==='demo')return
+  if(running)stop()
+  cancelChord();paint()
+ })
+ PianoMidi.listen((n,on,ms)=>{
+  if(root.hidden||complete||mode==='demo'||$('.pnTempoSheet'))return
+  const el=$('#pnKeys [data-pitch="'+n+'"]')
+  el?.classList.toggle('midiDown',on)
+  if(on)checkKey(n,true,ms)
+  else if(pendingChord.delete(n)){held.delete(n);paint()}
+  else if(el?.classList.contains('wrong'))paint()
+  else el?.classList.remove('got')
+ })
+
  // Advance the score and the click from one musical clock, including rests and tempo changes.
  function updateClock(){
   const now=ctx.currentTime
@@ -1170,9 +1274,24 @@ const Library=(()=>{
   }
   position+=elapsed*speed*8;clock=now
  }
- let played=false
+ let played=false,readyAt=0,prep=0
  function step(){
   if(!running)return
+  if(readyAt){
+   const beatsLeft=Math.ceil((readyAt-ctx.currentTime)*speed/60)
+   if(beatsLeft>0){
+    if(prep!==beatsLeft){
+     prep=beatsLeft
+     $('#pnStart').classList.add('preparing')
+     $('#pnStart').textContent='预备 '+prep
+     clickBeat(prep===2)
+    }
+    stepTimer=setTimeout(step,12);return
+   }
+   readyAt=prep=0
+   $('#pnStart').classList.remove('preparing')
+   $('#pnStart').textContent='暂停'
+  }
   updateClock()
   recital?.pump(position/480,speed,clock,follow?secondsBetween:null)
   const ev=events[at]
@@ -1186,8 +1305,8 @@ const Library=(()=>{
   }
   const end=events[at+1]?.tick??events.end
   if(position>=end){
-   if(mode==='tempo'){rememberPosition();for(const n of ev.ns)if(!held.has(n))grade(false)}
-   played=false;advance()
+   if(mode==='tempo')closeEvent()
+   else{played=false;advance()}
    if(!running)return
   }
   stepTimer=setTimeout(step,played?10:1)
@@ -1218,11 +1337,12 @@ const Library=(()=>{
   beatIndex=events.beats.findIndex(x=>x.tick>=position)
   if(beatIndex<0)beatIndex=events.beats.length
   paint(-1,true)
-  clock=ctx.currentTime+(mode==='demo'?.025:0)
+  readyAt=mode==='tempo'&&PianoMidi.connected?ctx.currentTime+120/speed:0
+  clock=readyAt||ctx.currentTime+(mode==='demo'?.025:0)
   step()
  }
  function reset(){
-  stop();complete=false;at=fails=total=0;restartAttempt();held.clear();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
+  stop();complete=false;mistakes={};at=fails=total=0;restartAttempt();resetHeld();leaveSession();begin(focus.builtIn||'lib:'+focus.id)
   delete $('#pnMusic').dataset.preview
   paint(-1,true);waitClick()
  }
@@ -1232,7 +1352,7 @@ const Library=(()=>{
   const wasComplete=complete
   hand=n;build()
   if(!events.length){hand=old;build();alert('这一声部没有音符');return}
-  stop();destroyPaper();complete=false;held.clear()
+  stop();destroyPaper();complete=false;resetHeld()
   at=events.findIndex(x=>x.tick>=prev)
   if(at<0||events[at].bar!==bar){
    const same=events.findIndex(x=>x.bar===bar)
@@ -1242,7 +1362,7 @@ const Library=(()=>{
   if(wasComplete){reset();return}
   paint(-1,true);waitClick()
  }
- function setMode(v){if(mode===v)return;stop();mode=v;refreshChoices();if(complete){reset();return}held.clear();paint(-1,true);waitClick()}
+ function setMode(v){if(mode===v)return;stop();mode=v;refreshChoices();if(complete){reset();return}resetHeld();paint(-1,true);waitClick()}
  function exit(){
   fingers?.destroy();fingers=null
   PracticeUI.close();stop();destroyPaper();leaveSession();root.hidden=true;root.innerHTML=''

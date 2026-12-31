@@ -340,9 +340,9 @@ function lesson(){
  redraw()
 }
 const questions=[['四分音符在 4/4 拍中占几拍？','1 拍','2 拍','4 拍'],['G 大调的调号是什么？','升 F','降 B','升 C'],['C 大三和弦由哪些音组成？','C E G','C E♭ G','C F A'],['一个八度包含几个半音？','12','7','8']]
-function answer(v){
+function answer(v,physical=false){
  if(mode>=0){drill.choice(v);return}
- soundNote(v)
+ if(!physical)soundNote(v)
  logAnswer(v===expected)
  if(v!==expected){msg.style.color='#d94a37';msg.textContent='再试一次';return}
  if(++pos===12){pos=0;show(1,'<div class="card messageCard"><h3>练习完成</h3><button class="primary" onclick="backToBook()">返回选择</button></div>');return}
@@ -899,7 +899,13 @@ const drill=(()=>{
   if(!p)return runPulse('test')
   if(p.kind==='listen')return cancelPulse()
   if(!p.times)return
-  const time=ctx.currentTime-p.zero-(p.kind==='test'?latency()/1000:0)
+  registerTap(p,p.kind==='test'?latency()/1000:0)
+ }
+ function midiTap(ms){
+  if(pulse?.kind==='test'&&pulse.times)registerTap(pulse,PianoMidi.latency(ms))
+ }
+ function registerTap(p,delay){
+  const time=ctx.currentTime-p.zero-delay
   if(time<-.24)return
   if(p.taps.length<32)p.taps.push(time)
   p.status.textContent='已点按 '+p.taps.length+' 次'
@@ -1276,11 +1282,11 @@ const drill=(()=>{
   const nxt=solution(x).findIndex((_,i)=>g.values[i]==null)
   save();focus(nxt<0?g.slot:nxt)
  }
- function choice(i){
+ function choice(i,physical=false){
   const g=current(),x=currentQ()
   if(g.graded||!x)return
   if(x.type==='line'){
-   soundNote(i)
+   if(!physical)soundNote(i)
    if(showNames)g.assist=true
    g.values.push(i)
    if(g.values.length===solution(x).length)submit()
@@ -1289,7 +1295,7 @@ const drill=(()=>{
   }
   if(x.type==='read'){
    if(showNames&&!listening)g.assist=true
-   soundNote(i)
+   if(!physical)soundNote(i)
    if(listening){
     const p=document.getElementById('playedPitch')
     if(p){
@@ -1342,7 +1348,7 @@ const drill=(()=>{
  }
  function again(){state.extras[which]=extra(which);setKind('more')}
  function star(){const g=current();g.stars=(g.stars+1)%3;save();draw()}
- return {rules,mergeLearning,bpm,runPulse,cancelPulse,reset(){state=null;kind='daily'},shift,namesToggle,listen(){listening=!listening;if(!listening)readOct=targetOct(currentQ());draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
+ return {rules,mergeLearning,bpm,midiTap,runPulse,cancelPulse,reset(){state=null;kind='daily'},shift,namesToggle,listen(){listening=!listening;if(!listening)readOct=targetOct(currentQ());draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
 })()
 </script>
 <style>
@@ -1444,23 +1450,11 @@ const sample=(k,n)=>printed(k,n)||!!data[keyFor(k,n)]
 const defaults=collection.map((_,k)=>firstLesson(k))
 const arrowIcon='<svg width="11" height="20" viewBox="0 0 12 22"><path d="M10 2L2 11L10 20" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
 const usbGlyph='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V4m0 12-6-4V9m6 4 6-4V7"/><path fill="currentColor" d="M10 5l2-3 2 3zM16.5 4h3v3h-3z"/><circle fill="currentColor" cx="6" cy="8" r="1.35"/><circle fill="currentColor" cx="12" cy="20" r="2"/></svg>'
-const midiPreview=`<button class="midiOpen" aria-label="MIDI 连接钢琴" aria-haspopup="dialog" aria-controls="midiSheet" onclick="document.getElementById('midiSheet').showModal()">${usbGlyph}MIDI</button>
- <dialog id="midiSheet" aria-labelledby="midiTitle">
-  <form method="dialog"><b id="midiTitle">连接钢琴</b><button autofocus>完成</button></form>
-  <h2>MIDI 是什么？</h2>
-  <p>MIDI 可以把你按下的琴键、力度和时间传给 PianoNote，方便跟练时对照乐谱。</p>
-  <h3>输入设备</h3>
-  <span class="midiGroup"><span>MIDI 连接<b>暂未开放</b></span>
-   <button disabled><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="m5 7 13 10-6 5V2l6 5L5 17"/></svg>连接蓝牙 MIDI</button>
-   <button disabled>${usbGlyph}检测 USB 设备</button>
-  </span>
-  <h3>试弹</h3>
-  <span class="midiGroup"><span>中央 C（c¹）<b>—</b></span></span>
- </dialog>`
+const midiButton=`<button class="midiOpen" data-midi-open aria-label="MIDI 连接钢琴" aria-haspopup="dialog" aria-controls="midiSheet" onclick="PianoMidi.open()">${usbGlyph}MIDI</button>`
 function shelf(restore=false){
  show(1,`${Library.bar()}
  ${pos?'<button onclick="lesson()" style="font-size:14px;padding:0 0 16px">继续练习 · '+books[book]+' 第 '+id.split(':')[1]+' 条　›</button>':''}
- <span class="shelfTools"><label class="searchBar"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13L18 18" stroke-linecap="round"/></svg><input type="search" id="query" placeholder="搜索教材、作者或作品号" aria-label="搜索教材" oninput="keyword=this.value;listBooks()"></label>${midiPreview}</span>
+ <span class="shelfTools"><label class="searchBar"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13L18 18" stroke-linecap="round"/></svg><input type="search" id="query" placeholder="搜索教材、作者或作品号" aria-label="搜索教材" oninput="keyword=this.value;listBooks()"></label>${midiButton}</span>
  <span class="filters">${['全部','入门','技巧','复调'].map(c=>`<button onclick="category='${c}';listBooks()">${c}</button>`).join('')}<span id="totalBooks"></span></span><span id="shelfGrid"></span>`)
  document.getElementById('query').value=keyword;listBooks();if(restore)page.scrollTop=shelfY
 }
@@ -2402,15 +2396,22 @@ const reader=(()=>{
   const view=scroll.getBoundingClientRect(),r=line.getBoundingClientRect()
   if(r.bottom>view.bottom+1||r.top<view.top-1)scroll.scrollTo({top:scroll.scrollTop+r.top-view.top-10,behavior:smooth&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'})
  }
- function hit(n){
+ function hit(n,physical=false,ms){
   if(!visible||finished||transport==='demo')return
-  partAudio.play(n)
+  if(!physical)partAudio.play(n)
   if(transport==='tempo'&&!playing)return
   let todo=remaining(),matched=todo.find(a=>a.n===n)
   if(nowNotes().some(a=>a.n===n&&ok.has(a.h)))return
-  logAnswer(!!matched);tries++
+  let timing='ok'
+  if(transport==='tempo'&&matched){
+   studyClock()
+   const gap=(times[at+1]??measureCount*beats)-time()
+   timing=PianoMidi.timing((offset-time())*60/b-PianoMidi.latency(ms),b,gap*60/b)
+  }
+  logAnswer(!!matched&&timing==='ok');tries++
   if(!matched){bad=n;miss=todo.sort((a,b)=>Math.abs(a.n-n)-Math.abs(b.n-n))[0].h;paint();follow();return}
-  hits++;ok.add(matched.h);bad=miss=-1
+  if(timing==='ok')hits++
+  ok.add(matched.h);bad=miss=-1
   if(remaining().length===0&&transport==='wait'){
    at++;pos=at;ok.clear()
    if(at===times.length){
@@ -2419,6 +2420,7 @@ const reader=(()=>{
    }
   }
   paint();follow()
+  if(timing!=='ok'&&!finished)status.textContent=timing==='early'?'抢拍':'拖拍'
  }
  board.innerHTML=keysWhite.map((n,i)=>'<button data-key="'+n+'" aria-label="'+pitch(n)+'">'+pitch(n)+'<kbd>'+letters[i]+'</kbd></button>'+(i<11&&keysWhite[i+1]-n===2?'<button class="accidental" data-key="'+(n+1)+'" aria-label="'+pitch(n+1)+'" style="left:'+((i+1)*100/12-2.55)+'%"></button>':'')).join('')
  board.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-key]');if(el&&e.button===0){e.preventDefault();hit(+el.dataset.key)}})
@@ -2433,7 +2435,7 @@ const reader=(()=>{
   if(idx>=0){e.preventDefault();hit(keysWhite[idx])}
  })
  new ResizeObserver(()=>{if(visible&&systems.clientWidth!==sysWidth){draw();paint();follow(false)}}).observe(systems)
- return {open,exit,close,speed,pulse,restart,get visible(){return visible}}
+ return {open,exit,close,speed,pulse,restart,hit,pauseMidi(){if(visible&&playing&&transport==='tempo'){pauseStudy();paint()}},get visible(){return visible}}
 })()
 function openLink(){
  const key=location.hash.match(/^#practice\/(11:\d+)$/)?.[1]
@@ -2747,4 +2749,15 @@ if('serviceWorker' in navigator && window.isSecureContext){
 @media(max-height:680px){#shell .dailyPage .pulse #trainingScore svg{max-height:80px!important}#shell .dailyPage .gradedLine #trainingScore svg{max-height:126px!important}}
 
 
-</style><script src="./vexflow.js"></script><script src="./practice.js"></script><script src="./library.js"></script></body></html>
+</style><script src="./vexflow.js"></script><script src="./practice.js"></script><script src="./midi.js"></script><script src="./library.js"></script><script>
+window.addEventListener('pn-midi-pause',()=>reader.pauseMidi())
+PianoMidi.listen((n,on,ms)=>{
+ if(!document.getElementById('pnStage').hidden||document.querySelector('.pnTempoSheet'))return
+ if(reader.visible){if(on)reader.hit(n,true,ms);return}
+ if(page.querySelector('.readBoard')){
+  if(on)drill.choice(n,true)
+  page.querySelector('[data-tone="'+n+'"]')?.classList.toggle('midiDown',on)
+ }else if(on&&page.querySelector('#fpExcerpt'))answer(n,true)
+ else if(on&&page.classList.contains('dailyPage'))drill.midiTap(ms)
+})
+</script></body></html>

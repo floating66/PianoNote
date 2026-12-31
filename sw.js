@@ -1,7 +1,7 @@
 const prefix='pianonote-'+self.registration.scope+'-'
-const version=prefix+'score-tempo-01'
+const version=prefix+'usb-practice-01'
 const base=self.registration.scope
-const files=['index.html', 'piano.js', 'fingering.js', 'library.css', 'covers.css', 'vexflow.js', 'practice.js', 'library.js', 'jsQR.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
+const files=['index.html', 'piano.js', 'fingering.js', 'library.css', 'covers.css', 'vexflow.js', 'practice.js', 'midi.js', 'library.js', 'jsQR.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const cache=await caches.open(version)
  await Promise.all(files.map(async f=>{
