@@ -30,6 +30,7 @@
 </span>
 
 </main>
+<script src="./rhythm.js"></script>
 <script src="./piano.js"></script>
 <script>
 let b=96,ctx,timer,beat=0,taps=[],next,run=false;
@@ -448,6 +449,7 @@ const drill=(()=>{
   const rows=state.learning[track(x)].recent
   const row={id:Date.now()+'-'+Math.random().toString(36).slice(2),skill:skill(x),a:alteration(x),
    ok:good&&!g.assist,hint:!!g.assist,stars:g.stars,ms:Math.round(g.spent||0)}
+  if(x.type==='pulse'&&g.report?.cells)row.cells=g.report.cells
   if(x.type==='read'&&!good)row.confused=g.values[0]
   if(x.type==='line'){
    row.side=x.bass
@@ -716,32 +718,30 @@ const drill=(()=>{
  function trainingScore(x,g){
   const el=page.querySelector('#trainingScore')
   if(!el)return
-  const V=window.Vex,beat=x.type==='pulse',pair=x.form==='pair'
+  if(x.type==='pulse')return Rhythm.score(el,x,pulseReport(g))
+  const V=window.Vex,pair=x.form==='pair'
   const w=336,h=pair?218:124
   const renderer=new V.Renderer(el,V.Renderer.Backends.SVG)
   renderer.resize(w,h)
   const pen=renderer.getContext(),svg=el.querySelector('svg')
   svg.setAttribute('viewBox','0 0 '+w+' '+h)
   svg.style.cssText='width:100%;height:auto;display:block;margin:0 auto;max-height:'+(pair?210:130)+'px'
-  const bars=[],groups=beat?null:lineGroups(x,g.values)
+  const bars=[],groups=lineGroups(x,g.values)
   const active=groups?.findIndex(b=>b.given.length<b.notes.length)
   for(const bass of pair?[0,1]:[x.bass||0]){
    const clef=bass?'bass':'treble'
    const stave=new V.Stave(pair?16:3,3+(pair?bass*96:0),pair?w-20:w-8)
-   stave.addClef(beat?'percussion':clef)
+   stave.addClef(clef)
    if(x.key)stave.addKeySignature(x.key)
-   if(beat)stave.addTimeSignature('4/4')
    stave.setContext(pen).draw();bars.push(stave)
-   const drawn=[],shapes=[],flags=new Map()
-   const list=beat?rhythmNotes(x):groups
-   for(const [i,b] of list.entries()){
-    const pitches=beat?[]:b.notes.filter(p=>p.bass===bass)
-    const keys=beat?['b/4']:pitches.map(p=>{
+   const drawn=[],flags=new Map()
+   for(const [i,b] of groups.entries()){
+    const pitches=b.notes.filter(p=>p.bass===bass)
+    const keys=pitches.map(p=>{
      const z=(bass?18:30)+p.j
      return letters[z%7].toLowerCase()+'/'+Math.floor(z/7)
     })
-    const note=new V.StaveNote({keys,clef,duration:beat?b.duration+(b.rest?'r':''):'q',auto_stem:!beat,stem_direction:1})
-    if(!beat){
+    const note=new V.StaveNote({keys,clef,duration:'q',auto_stem:true,stem_direction:1})
      pitches.forEach((p,k)=>{
       const a=p.a||0
       if(!x.key&&(flags.get(p.j)||0)!==a)note.addModifier(new V.Accidental(a===1?'#':a===-1?'b':'n'),k)
@@ -749,21 +749,14 @@ const drill=(()=>{
      })
      const c=g.graded?(b.right?'#098354':'#cd3636'):i===active?'#087aff':i<active?'#9097a3':'#151820'
      note.setStyle({fillStyle:c,strokeStyle:c})
-    }else if(b.dot)V.Dot.buildAndAttach([note],{all:true})
     note.setStave(stave).setContext(pen)
     const tick=new V.TickContext().addTickable(note).preFormat().setX(0)
     const left=x.key?83:64
-    const px=beat?72+62*b.at:left+(i+.5)*(w-left-10)/list.length
+    const px=left+(i+.5)*(w-left-10)/groups.length
     tick.setX(px-note.getAbsoluteX()-note.getGlyphWidth()/2)
     drawn.push(note)
-    if(b.end){
-     const notes=drawn.slice(-b.end)
-     shapes.push(new V.Beam(notes,true))
-     if(b.trip)shapes.push(new V.Tuplet(notes,{num_notes:3,notes_occupied:2,bracketed:true}))
-    }
    }
    drawn.forEach(n=>n.draw())
-   shapes.forEach(s=>s.setContext(pen).draw())
   }
   if(pair)new V.StaveConnector(bars[0],bars[1]).setType(3).setContext(pen).draw()
  }
@@ -771,75 +764,132 @@ const drill=(()=>{
   return `<button class="action" onclick="drill.next()">${g.i===g.items.length-1?'查看结果':'下一题'}</button>`
  }
 
- // Each symbol is exactly one beat (S and D span two). Notes and grading share this timeline.
- function rhythmNotes(x){
-  let at=0
-  const out=[]
-  for(const c of x.pattern){
-   const add=(duration,len,props={})=>{out.push({duration,at,...props});at+=len}
-   if(c==='S'){add('8',.5);add('q',1);add('8',.5)}
-   else if(c==='D'){add('q',1.5,{dot:true});add('8',.5)}
-   else if(c==='H')add('h',2)
-   else if(c==='R')add('q',1,{rest:true})
-   else if(c==='Q')add('q',1)
-   else{
-    const count=c==='E'?2:c==='T'?3:4
-    for(let i=0;i<count;i++)add(count===4?'16':'8',1/count,{end:i===count-1?count:0,trip:count===3})
-   }
+ // Regenerate only unanswered items. Graded questions and legacy one-bar reviews keep their scores.
+ function rhythms(count=5,review=true){
+  return Rhythm.plan(state.pulsePlan,state.learning.pulse.recent,review?due().map(r=>r.x):[],count)
+ }
+ function renewPulse(g,all=false){
+  if(!g)return false
+  const first=g.i+Number(g.graded)
+  if(first>=g.items.length||!all&&g.items.slice(first).every(x=>x.meter))return false
+  g.items.splice(first,Infinity,...rhythms(g.items.length-first,g===state.daily[3]))
+  if(!g.graded){
+   Object.assign(g,{stars:0,assist:false,values:[],spent:0})
+   delete g.report
   }
-  return out
+  return true
  }
- function rhythms(){
-  const r=state.learning.pulse.recent.slice(-15),good=r.filter(v=>v.ok).length
-  const level=r.length&&good/r.length>=.75?Math.min(3,Math.floor(good/4)):0
-  const sets=[['QQQQ','HQE','QEQE','EQQQ','QHE','EQH','QQH'],
-   ['QRQE','REQE','QQER','EREQ','QEEQ','EHQ'],
-   ['DQE','QDQ','QVEQ','VEQQ','QEVE','QED'],
-   ['TQTE','EQTT','SQQ','QSE','VQTE','QRTE']]
-  const patterns=sets.slice(0,level+1).flat()
-  const newPatterns=shuffle(sets[level])
-  const review=due().filter(r=>r.x.type==='pulse'&&patterns.includes(r.x.pattern)).slice(0,2).map(r=>r.x.pattern)
-  return [...new Set([...review,...newPatterns.slice(0,3),...shuffle(patterns)])].slice(0,5)
-   .map(pattern=>({type:'pulse',m:3,pattern}))
- }
- let pulse=null
- const pulseBpm=()=>Math.min(108,Math.max(48,Number(localStorage.getItem('pn.pulseBpm'))||72))
+ let pulse=null,redo=null
+ const pulseBpm=()=>Math.min(144,Math.max(40,Number(localStorage.getItem('pn.pulseBpm'))||72))
  const latency=()=>Math.max(-200,Math.min(350,Number(localStorage.getItem('pn.tapOffset'))||0))
+ const pulseReport=g=>redo?.group===g?redo.report:g.report
+ function pulseSetup(){
+  if(pulse||kind==='review')return
+  const plan={...state.pulsePlan}
+  const dialog=document.createElement('dialog')
+  dialog.id='pulseSetup';dialog.setAttribute('aria-labelledby','beatTitle')
+  const opts=(label,key,list,labels=list)=>'<b>'+label+'</b><div class="beatChoice">'+list.map((v,i)=>
+    '<button type="button" data-'+key+'="'+v+'" aria-pressed="'+(plan[key]===v)+'">'+labels[i]+'</button>').join('')+'</div>'
+  function options(){
+   const symbols=Rhythm.codes(plan.meter)
+   dialog.innerHTML='<div class="beatTitle"><button data-cancel>取消</button><strong id="beatTitle">节奏设置</strong><button data-apply>应用</button></div><div class="beatOptions">'+
+    opts('难度','level',[0,1,2,3],Rhythm.levels)+
+    opts('拍号','meter',Rhythm.meters)+opts('每题小节数','bars',[2,3,4])+
+    '<div class="beatTypesTitle"><b>节奏型 · 可多选</b><button data-clear>清空</button><button data-reset>恢复预设</button></div>'+
+    '<div class="beatTypes">'+symbols.map(c=>'<button data-code="'+c+'" aria-pressed="'+plan.types.includes(c)+'">'+Rhythm.all[c][0]+'</button>').join('')+'</div>'+
+    '<p id="beatRule" role="status"></p></div>'
+   dialog.querySelectorAll('[data-code]').forEach(Rhythm.preview)
+   check()
+  }
+  function check(){
+   const ok=Rhythm.valid(plan)
+   dialog.querySelector('[data-apply]').disabled=!ok
+   const line=dialog.querySelector('#beatRule')
+   line.classList.toggle('invalid',!ok)
+   line.textContent=ok?'先覆盖所选节奏，再多练易错组合。应用后只更新未答题。':
+    !plan.types?'请至少选择一种节奏。':'所选节奏无法全部排进这个拍号，请补选四分或八分音符，或更换拍号。'
+  }
+  dialog.onclick=e=>{
+   const btn=e.target.closest('button')
+   if(!btn)return
+   const d=btn.dataset
+   if('cancel' in d)return dialog.close()
+   if('apply' in d){
+    if(!Rhythm.valid(plan))return
+    dialog.close()
+    const old=state.pulsePlan
+    if(plan.level===old.level&&plan.meter===old.meter&&plan.bars===old.bars&&plan.types===old.types)return
+    practiceStats.pause()
+    state.pulsePlan=plan
+    renewPulse(state.daily[3],true);renewPulse(state.extras[3],true)
+    save();draw();return
+   }
+   if(d.code||'clear' in d||'reset' in d){
+    const types=new Set(plan.types)
+    if(d.code)types.has(d.code)?types.delete(d.code):types.add(d.code)
+    plan.types='reset' in d?Rhythm.preset(plan.level,plan.meter).types:'clear' in d?'':Rhythm.codes(plan.meter).filter(c=>types.has(c)).join('')
+    dialog.querySelectorAll('[data-code]').forEach(b=>b.setAttribute('aria-pressed',plan.types.includes(b.dataset.code)))
+    check();return
+   }
+   if(d.bars)plan.bars=+d.bars
+   if(d.level!==undefined)Object.assign(plan,Rhythm.preset(+d.level,plan.meter,plan.bars))
+   if(d.meter){
+    if((plan.meter==='6/8')!==(d.meter==='6/8'))plan.types=Rhythm.preset(plan.level,d.meter).types
+    plan.meter=d.meter
+   }
+   options()
+  }
+  practiceStats.pause()
+  document.body.append(dialog);options()
+  dialog.addEventListener('close',()=>{dialog.remove();resumeTimer()},{once:true})
+  dialog.showModal()
+ }
+ function repeatPulse(){
+  const g=current()
+  if(!g.graded||currentQ()?.type!=='pulse')return
+  redo={group:g,report:null};draw()
+ }
  function pulseContent(x,g){
-  const speed=pulseBpm(),result=g.report
-  const header=`<span class="askBox"><b>节奏 · 4/4</b><span id="trainingScore"></span><span class="beatLights">${[1,2,3,4].map(i=>'<i>'+i+'</i>').join('')}</span></span>`
-  const controls=g.graded&&result?`<span class="explain ${g.lastOK?'yes':'no'}"><b>对拍 ${result.hits} / ${result.count}　${result.extra?'多按 '+result.extra+' 次':''}</b><span>${result.offsets.map(v=>v===null?'漏拍':v>0?'+'+v:v).join('　')} ms</span><span>负数偏早，正数偏晚</span></span>${nextButton(g)}`:
-   `<span class="beatSettings"><button onclick="drill.bpm(-4)">−</button>${speed} BPM<button onclick="drill.bpm(4)">＋</button></span>
-    <button id="beatPad" type="button">开始打拍</button>
-    <span id="beatStatus" role="status">预备四拍后，按谱点按</span>
-    <span class="pulseTools"><button onclick="drill.runPulse('listen')">听示范</button><button onclick="drill.runPulse('calibrate')">校准 · ${latency()} ms</button></span>`
-  return `<span class="exerciseBody pulse ${g.graded?'graded':''}">${header}<span class="response">${controls}</span></span>`
+  const sub=redo?.group===g,report=pulseReport(g),speed=pulseBpm(),meter=Rhythm.meterOf(x)
+  const done=g.graded&&(!sub||report)
+  const barCount=Rhythm.parts(x).length
+  const setting=kind==='review'?'复习':Rhythm.levels[x.level]||'节奏'
+  const header='<span class="askBox"><span class="beatTitleRow"><b>'+setting+' · '+meter+' · '+barCount+' 小节</b>'+
+   (kind==='review'?'':'<button class="beatPrefs" onclick="drill.pulseSetup()" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>节奏设置</button>')+
+   '</span><span id="trainingScore" class="beatBars"></span></span>'
+  let controls
+  if(done){
+   const marks=report?.marks||[]
+   const stats=[['early','抢拍'],['late','拖拍'],['miss','漏拍']].map(([key,title])=>{
+    const n=marks.filter(v=>v===key).length
+    return n?'<span class="'+key+'">'+title+' '+n+'</span>':''
+   }).join('')+(report?.extra?'<span class="miss">多按 '+report.extra+'</span>':'')
+   const hits=report?'对拍 '+report.hits+' / '+report.count:g.lastOK?'答对了':'再练一次'
+   controls='<span class="beatResult"><b>'+(sub?'重练 · ':'')+hits+'</b>'+stats+'</span>'+
+    '<span class="beatActions"><button onclick="drill.repeatPulse()">再打一次</button>'+nextButton(g)+'</span>'
+  }else{
+   controls='<span class="beatSettings"><button aria-label="减速" onclick="drill.bpm(-4)">−</button><b>'+(meter==='6/8'?'♩. ':'')+speed+' BPM</b><button aria-label="加速" onclick="drill.bpm(4)">＋</button></span>'+
+    '<button id="beatPad" type="button">开始打拍</button>'+
+    '<span id="beatStatus" role="status">'+(sub?'重练不计分 · ':'')+'预备 '+Rhythm.beats(meter)+' 拍后，按谱点按</span>'+
+    '<span class="pulseTools"><button onclick="drill.runPulse(\'listen\')">听示范</button><button onclick="drill.runPulse(\'calibrate\')">校准 · '+latency()+' ms</button>'+
+    (sub?'<button onclick="drill.next()">下一题</button>':'')+'</span>'+
+    '<button class="beatStop" onclick="drill.cancelPulse()">停止</button>'
+  }
+  return '<span class="exerciseBody pulse '+(done?'graded':'')+'">'+header+'<span class="response">'+controls+'</span></span>'
  }
  function cancelPulse(){
   const p=pulse
   if(!p)return
   pulse=null
-  clearInterval(p.timer)
+  cancelAnimationFrame(p.frame)
   for(const cancel of p.sounds)cancel()
   if(p.pad.isConnected){
    p.pad.textContent='开始打拍'
    p.el.classList.remove('playing')
-   p.status.textContent='预备四拍后，按谱点按'
-   p.el.querySelectorAll('i').forEach(i=>i.classList.remove('on'))
+   p.status.textContent=p.initial
+   p.el.querySelectorAll('.pulseCursor').forEach(line=>line.style.display='none')
+   p.el.querySelectorAll('button:not(#beatPad,.beatStop)').forEach(b=>b.disabled=false)
   }
- }
- function judge(times,taps,unit){
-  const win=Math.min(145,unit*155)
-  const offsets=times.map(()=>null)
-  let extra=0
-  for(const tap of taps){
-   const i=times.reduce((a,t,j)=>Math.abs(t-tap)<Math.abs(times[a]-tap)?j:a,0)
-   const diff=Math.round((tap-times[i])*1000)
-   if(offsets[i]!==null||Math.abs(diff)>Math.min(320,unit*460))extra++
-   else offsets[i]=diff
-  }
-  const hits=offsets.filter(v=>v!==null&&Math.abs(v)<=win).length
-  return {hits,offsets,extra,count:times.length,ok:hits===times.length&&!extra}
  }
  function endPulse(p){
   if(p!==pulse)return
@@ -853,43 +903,55 @@ const drill=(()=>{
    localStorage.setItem('pn.tapOffset',Math.round((diffs[1]+diffs[2])/2))
    draw();return
   }
-  const g=current()
-  g.report=judge(p.times,p.taps,p.unit);g.values=[g.report.ok];submit()
+  const g=current(),report=Rhythm.judge(p.x,p.taps,p.unit)
+  if(redo?.group===g){redo.report=report;draw();return}
+  g.report=report;g.values=[report.ok];submit()
  }
  async function runPulse(kind){
   const g=current(),x=currentQ()
-  if(pulse||x?.type!=='pulse'||g.graded||document.hidden)return
+  if(pulse||x?.type!=='pulse'||g.graded&&!(redo?.group===g&&!redo.report)||document.hidden)return
   if(run)togglePlay()
   const el=page.querySelector('.pulse'),pad=el.querySelector('#beatPad'),status=el.querySelector('#beatStatus')
-  const p=pulse={kind,pad,el,status,taps:[],unit:60/pulseBpm(),sounds:new Set()}
+  const p=pulse={kind,pad,el,status,initial:status.textContent,x,taps:[],unit:60/pulseBpm(),sounds:new Set()}
   try{
    ctx??=new AudioContext();await ctx.resume()
    if(pulse!==p||!el.isConnected)return
    if(ctx.state!=='running')throw Error()
-   if(kind==='listen'){g.assist=true;save()}
+   if(kind==='listen'&&!g.graded){g.assist=true;save()}
    el.classList.add('playing')
+   el.querySelectorAll('button:not(#beatPad,.beatStop)').forEach(b=>b.disabled=true)
    const calibration=kind==='calibrate',demo=kind==='listen'
-   const u=p.unit,start=ctx.currentTime+.13
-   p.zero=start+4*u
-   p.times=calibration?[0,u,2*u,3*u]:rhythmNotes(x).filter(b=>!b.rest).map(b=>b.at*u)
+   const num=calibration?4:Rhythm.beats(Rhythm.meterOf(x)),bars=calibration?1:Rhythm.parts(x).length
+   const u=p.unit,start=ctx.currentTime+.14
+   p.zero=start+num*u
+   p.times=calibration?[0,u,2*u,3*u]:Rhythm.notes(x).filter(b=>!b.rest).map(b=>b.t*u)
    const sound=(time,f,amp)=>{
     const o=ctx.createOscillator(),gain=ctx.createGain()
     o.frequency.value=f;gain.gain.setValueAtTime(amp,time);gain.gain.exponentialRampToValueAtTime(.0001,time+.07)
     playClick(o,gain,time,p.sounds)
    }
-   for(let i=0;i<8;i++)sound(start+i*u,i%4?780:1200,demo&&i>=4 ? .055 : .17)
+   for(let i=0;i<num*(bars+1);i++)sound(start+i*u,i%num?780:1200,demo&&i>=num ? .055 : .17)
    if(demo)for(const t of p.times)sound(p.zero+t,430,.35)
-   const dots=el.querySelectorAll('.beatLights i')
-   status.textContent=demo?'听示范 · 本题计为使用提示':calibration?'预备后跟随节拍点按四次':'预备四拍后，按谱点按'
+   status.textContent=demo?'听示范':calibration?'预备四拍后，跟节拍点按四次':'预备 '+num+' 拍后，按谱点按'
    pad.textContent=demo?'停止示范':'预备'
    let last=-2
-   p.timer=setInterval(()=>{
-    const i=Math.floor((ctx.currentTime-start)/u)
-    if(ctx.currentTime>=p.zero+4*u+Math.max(0,latency()/1000))return endPulse(p)
-    if(i===last||i<0)return
-    last=i;dots.forEach((dot,k)=>dot.classList.toggle('on',i<8&&k===i%4))
-    if(!demo)pad.textContent=i<4?'预备　'+(4-i):calibration?'跟拍':'点按'
-   },16)
+   function frame(){
+    if(pulse!==p)return
+    const time=ctx.currentTime-p.zero,t=time/u,i=Math.floor(t)
+    if(time>=num*bars*u+Math.max(0,latency()/1000))return endPulse(p)
+    if(!calibration)Rhythm.cursor(el,x,t)
+    if(i!==last&&i>=-num&&i<num*bars){
+     last=i
+     if(i<0)pad.textContent='预备　'+(-i)
+     else{
+      const bar=Math.floor(i/num)+1
+      pad.textContent=demo?'示范 · 第 '+bar+' 小节':calibration?'跟拍':bar+' / '+bars+' 小节'
+      if(!calibration&&!demo&&!p.taps.length)status.textContent='点按蓝色区域或弹任意琴键'
+     }
+    }
+    p.frame=requestAnimationFrame(frame)
+   }
+   frame()
   }catch{if(pulse===p){cancelPulse();status.textContent='音频未启动，请再点一次'}}
  }
  function pulseTap(e){
@@ -899,21 +961,23 @@ const drill=(()=>{
   if(!p)return runPulse('test')
   if(p.kind==='listen')return cancelPulse()
   if(!p.times)return
-  registerTap(p,p.kind==='test'?latency()/1000:0)
+  registerTap(p,(p.kind==='test'?latency()/1000:0)+PianoMidi.latency(e.timeStamp))
  }
  function midiTap(ms){
   if(pulse?.kind==='test'&&pulse.times)registerTap(pulse,PianoMidi.latency(ms))
  }
  function registerTap(p,delay){
   const time=ctx.currentTime-p.zero-delay
-  if(time<-.24)return
-  if(p.taps.length<32)p.taps.push(time)
+  if(time<-.24||time>=(p.kind==='calibrate'?4:Rhythm.beats(Rhythm.meterOf(p.x))*Rhythm.parts(p.x).length)*p.unit)return
+  if(p.taps.length<p.times.length+32)p.taps.push(time)
   p.status.textContent='已点按 '+p.taps.length+' 次'
  }
  function bpm(delta){
   if(pulse)return
-  localStorage.setItem('pn.pulseBpm',Math.max(48,Math.min(108,pulseBpm()+delta)));draw()
+  localStorage.setItem('pn.pulseBpm',Math.max(40,Math.min(144,pulseBpm()+delta)));draw()
  }
+ window.addEventListener('pn-midi-lost',()=>{if(pulse?.kind==='test')cancelPulse()})
+
 
  function intervals(){
   const kinds={3:'小三度',4:'大三度',5:'纯四度',7:'纯五度'},list=[]
@@ -934,13 +998,16 @@ const drill=(()=>{
   if(!state){try{state=JSON.parse(localStorage.getItem(KEY))}catch{}}
   if(!state?.learning)state={...state,learning:seedLearning()}
   for(const k of tracks)state.learning[k]??={prior:{n:0,solo:0},recent:[]}
+  if(!Rhythm.valid(state.pulsePlan))state.pulsePlan=Rhythm.preset()
   if(state.date!==dayKey()){
    kind='daily'
-   state={date:dayKey(),learning:state.learning,review:state.review||{},extras:{}}
+   state={date:dayKey(),pulsePlan:state.pulsePlan,learning:state.learning,review:state.review||{},extras:{}}
    state.daily=[group(readingSet()),group(steps()),group(majors()),group(rhythms())]
    save()
   }
   if(!state.daily[3]){state.daily[3]=group(rhythms());save()}
+  const updated=renewPulse(state.daily[3])
+  if(renewPulse(state.extras[3])||updated)save()
   // Extend in-progress 12-question sessions without regrading earlier answers.
   for(const g of [state.daily[0],state.extras[0]]){
    if(g?.items.length===12){g.items.push(...reading(g.items));save()}
@@ -949,7 +1016,7 @@ const drill=(()=>{
  // Restore the original key order after a JSONB round trip, including legacy review IDs.
  function ident(x){
   if(x.type==='line')return JSON.stringify([x.type,x.form,x.key,x.seq.map(group=>group.map(p=>[p.bass,p.j,p.n]))])
-  if(x.type==='pulse')return 'pulse:'+x.pattern
+  if(x.type==='pulse')return 'pulse:'+(x.meter?x.meter+':':'')+x.pattern
   const {m,type,bass,j,n,a,p,d,key,slots,n2,correct,text,why}=x
   const ordered=type==='read'?{m,type,bass,j,n,a}:type==='step'?{m,type,p:{o:p.o,l:p.l,a:p.a},d}:
    type==='interval'?{m,type,n,n2,d,correct}:type==='choice'?{m,type,text,correct,why}:{m,type,key,slots,n}
@@ -958,9 +1025,9 @@ const drill=(()=>{
  const due=()=>Object.values(state.review).filter(r=>r.due<=dayKey()).sort((a,b)=>a.due.localeCompare(b.due)||b.weight-a.weight)
  const current=()=>kind==='daily'?state.daily[which]:kind==='more'?state.extras[which]:state.recap
  const currentQ=()=>current()?.items[current().i]
- function extra(m){return group(m===3?rhythms():m===0?readingSet(true):m===1?shuffle([...steps(),...intervals()]):extraTheory())}
+ function extra(m){return group(m===3?rhythms(5,false):m===0?readingSet(true):m===1?shuffle([...steps(),...intervals()]):extraTheory())}
  let listening=false
- function resetPad(){cancelPulse();listening=false;const x=currentQ();if(x?.type==='read'||x?.type==='line')readOct=targetOct(x);slotOct=x?.p?.o??4;alter=0}
+ function resetPad(){cancelPulse();redo=null;listening=false;const x=currentQ();if(x?.type==='read'||x?.type==='line')readOct=targetOct(x);slotOct=x?.p?.o??4;alter=0}
  function tab(m){
   load();which=m;kind='daily';resetPad();draw()
  }
@@ -1235,7 +1302,8 @@ const drill=(()=>{
   <p><b>下组识谱 · 独立答对用时中位数</b>${insights()}</p>
   <p><b>今日练习</b>识谱 20 题、音程 12 题、乐理 3 题、节奏 5 题。高低音谱表分别进阶。加练可提前体验连续识谱。</p>
   <p><b>作答</b>键盘以 c¹ 定位，左右滑动换音区。连续识谱从左到右弹，同拍可分开按。显示音名、看提示和听节奏示范都计为辅助。</p>
-  <p><b>节奏</b>先听四拍，再按谱点按。休止符不点。校准时预备后跟节拍连点四次，换耳机后可重测。</p>
+  <p><b>节奏</b>先听一小节，再按谱点按或弹任意琴键。6/8 拍用附点四分音符打两大拍。绿点表示准确，早、晚、漏对应抢拍、拖拍和漏拍，＋表示多按。校准时预备四拍后跟拍四次。</p>
+  <p><b>出题</b>难度决定默认节奏型和组合密度。每日 5 题优先覆盖勾选的节奏，再多练近期易错项，可插入 1 道符合设置的到期题。只计首次作答。</p>
   <p><b>标记与复习</b>点一次 ★ 表示需要推导，点两次 ★★ 表示反复思考，再点取消。错题和辅助题次日复习。按独立答题表现和个人速度调整间隔，部分到期题会编入今日练习。</p>
   <p><b>加练</b>点左上角标题切换加练和复习。加练、复习和自由试听不计入今日进度。</p>
   <p><b>钢琴音源 · Yamaha C5</b><a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano V3</a> · Alexander Holm · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> · 已选层、均衡、裁剪和转码。</p>
@@ -1256,7 +1324,7 @@ const drill=(()=>{
   }
   show(2,top+'<span class="exerciseBlock">'+body+help()+(saveFail?'<p>本次进度暂时无法保存</p>':'')+'</span>')
   if(x?.type==='line'||x?.type==='pulse')trainingScore(x,g)
-  if(x?.type==='pulse'&&!g.graded){
+  if(x?.type==='pulse'&&page.querySelector('#beatPad')){
    const pad=page.querySelector('#beatPad')
    pad.onpointerdown=pulseTap
    pad.onclick=e=>{if(!e.detail)pulseTap(e)}
@@ -1319,7 +1387,7 @@ const drill=(()=>{
   practiceStats.add(x,g,good);learn(x,g,good);logAnswer(good);g.graded=true;g.lastOK=good;g.hits+=Number(good)
   const id=ident(x),r=state.review[id]
   const timings=state.learning[track(x)].recent.filter(v=>v.ok&&v.ms>300&&v.ms<60000).map(v=>v.ms).sort((a,b)=>a-b)
-  const slow=timings.length>=6&&g.spent<60000&&g.spent>1.6*timings[Math.floor(timings.length/2)]
+  const slow=x.type!=='pulse'&&timings.length>=6&&g.spent<60000&&g.spent>1.6*timings[Math.floor(timings.length/2)]
   if(!good||g.stars||g.assist){
    state.review[id]={x,stage:0,weight:!good?3:Math.max(g.stars,1),due:moveDay(dayKey(),1)}
   }else if(r&&r.due<=dayKey()){
@@ -1348,7 +1416,7 @@ const drill=(()=>{
  }
  function again(){state.extras[which]=extra(which);setKind('more')}
  function star(){const g=current();g.stars=(g.stars+1)%3;save();draw()}
- return {rules,mergeLearning,bpm,midiTap,runPulse,cancelPulse,reset(){state=null;kind='daily'},shift,namesToggle,listen(){listening=!listening;if(!listening)readOct=targetOct(currentQ());draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
+ return {rules,mergeLearning,bpm,pulseSetup,repeatPulse,midiTap,runPulse,cancelPulse,reset(){state=null;kind='daily'},shift,namesToggle,listen(){listening=!listening;if(!listening)readOct=targetOct(currentQ());draw()},hint:showAssist,pickHint,toggleChord,tab,enter,kind:setKind,next,submit,choice,focus,star,again,setValue,oct(o){slotOct=o;draw()},acc(a){alter=a;draw()},note(l){const v={o:slotOct,l,a:alter};setValue(currentQ().type==='step'?v:pitchClass(v))}}
 })()
 </script>
 <style>
@@ -2717,19 +2785,109 @@ if('serviceWorker' in navigator && window.isSecureContext){
 #shell .dailyPage .readOct b{font-size:14px}
 #shell .dailyPage #trainingScore{display:block;width:100%;background:none;padding:0}
 #shell .dailyPage .gradedLine .askBox small,#shell .dailyPage .lineTip,#beatStatus{display:block;color:#626670;font-size:14px;text-align:center}
-#shell .dailyPage .pulse .askBox{padding:14px}
-#shell .dailyPage .pulse .beatLights,#shell .dailyPage .beatSettings,#shell .dailyPage .pulseTools{display:flex;align-items:center;justify-content:center;gap:14px;padding:0;background:none}
-.beatLights i{height:29px;width:29px;border-radius:50%;background:#f2f3f7;color:#575964;font:550 14px/29px system-ui;text-align:center}
-.beatLights i.on{background:#087aff;color:white}
-#shell .dailyPage .beatSettings{font:600 17px/1.2 system-ui;font-variant-numeric:tabular-nums}
-#shell .dailyPage .beatSettings button{background:#fff;width:44px;height:42px;color:#0672df;border-radius:15px;font-size:23px}
-#shell .dailyPage #beatPad{width:100%;border-radius:23px;background:#087aff;color:white;font-size:22px;font-weight:650;height:clamp(76px,14dvh,138px);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#shell .dailyPage .pulse .askBox{padding:9px 13px 12px;min-width:0}
+#shell .dailyPage .pulse .beatTitleRow,#shell .dailyPage .pulse .beatPrefs,#shell .dailyPage .pulse .beatSettings,#shell .dailyPage .pulse .pulseTools,#shell .dailyPage .pulse .beatResult{display:flex;align-items:center;justify-content:center;gap:12px}
+#shell .dailyPage .pulse .beatTitleRow{justify-content:space-between;gap:3px;margin:0 2px 3px}
+#shell .dailyPage .pulse .beatTitleRow b{font:600 15px/1.4 system-ui,sans-serif;color:#25262b}
+#shell .dailyPage .pulse .beatPrefs{font-size:14px;background:none;color:#006cd7;gap:5px;padding:0;min-height:38px}
+#shell .dailyPage .pulse .beatPrefs svg{margin:0;width:17px;flex:none}
+#shell .dailyPage .pulse #trainingScore{display:grid;gap:4px;min-width:0}
+#shell .dailyPage .pulse .beatBar{display:block;margin:0;padding:0;min-width:0}
+#shell .dailyPage .pulse .beatBar svg{display:block;margin:0 auto;width:100%;height:auto;max-height:108px}
+#shell .dailyPage .pulse .beatSettings{font-size:17px;font-variant-numeric:tabular-nums}
+#shell .dailyPage .pulse .beatSettings button{background:#fff;width:44px;height:42px;color:#0672df;border-radius:15px;font-size:23px}
+#shell .dailyPage .pulse .beatSettings b{min-width:89px;text-align:center}
+#shell .dailyPage #beatPad{width:100%;border-radius:22px;background:#087aff;color:white;font-size:22px;font-weight:650;height:clamp(78px,13dvh,136px);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font-variant-numeric:tabular-nums}
 #shell .dailyPage #beatPad:active{background:#0657bb}
-#shell .dailyPage .pulseTools button{color:#0872d9;background:transparent;font-size:15px;padding:8px}
-#shell .dailyPage .pulse.playing .pulseTools,#shell .dailyPage .pulse.playing .beatSettings button{visibility:hidden}
-#shell .dailyPage .pulse .explain span{overflow-wrap:anywhere}
-#shell .dailyPage .pulse .response{display:grid;gap:12px}
-#shell .dailyPage .pulse .response .action{margin:0}
+#shell .dailyPage .pulse .pulseTools button,#shell .dailyPage .pulse .beatStop{color:#0568ce;background:transparent;font-size:15px;min-height:40px;padding:0 5px}
+#shell .dailyPage .pulse .beatStop,#shell .dailyPage .pulse.playing .pulseTools{display:none}
+#shell .dailyPage .pulse.playing .beatStop{display:block;width:100%;margin:auto;color:#bc3433}
+#shell .dailyPage .pulse.playing .beatSettings button,#shell .dailyPage .pulse.playing .beatPrefs{visibility:hidden}
+#shell .dailyPage .pulse .response{display:grid;gap:10px;min-width:0}
+#shell .dailyPage .pulse .beatResult{min-height:35px;gap:5px 12px;flex-wrap:wrap;font-size:14px}
+#shell .dailyPage .pulse .beatResult b{font-size:16px}
+.beatResult .early{color:#ac5100}.beatResult .late{color:#0866be}.beatResult .miss{color:#c02434}
+#shell .dailyPage .pulse .beatActions{display:grid;gap:10px;grid-template-columns:1fr 1.4fr}
+#shell .dailyPage .pulse .beatActions button{margin:0;font-size:16px;border-radius:16px;height:49px}
+#shell .dailyPage .pulse .beatActions button:first-child{color:#006bd6;background:white}
+#pulseSetup{color:#16171c;border:0;box-shadow:0 12px 60px #1112;width:min(100%,470px);max-width:none;max-height:92dvh;padding:0;margin:auto auto 0;border-radius:26px 26px 0 0;background:#fff;overscroll-behavior:contain}
+#pulseSetup::backdrop{background:#15152253}
+#pulseSetup button{background:none;color:#066cd8;min-height:40px;font:inherit;padding:0 4px;touch-action:manipulation}
+#pulseSetup button:disabled{opacity:.4}
+#pulseSetup .beatTitle{display:flex;justify-content:space-between;align-items:center;font-size:16px;padding:10px 16px;position:sticky;top:0;background:#fff;z-index:1;border-bottom:1px solid #ebebf1}
+#pulseSetup .beatTitle strong{font-size:18px}
+#pulseSetup button[data-apply]{font-weight:650}
+#pulseSetup .beatOptions{padding:0 18px calc(13px + env(safe-area-inset-bottom))}
+#pulseSetup .beatOptions b{display:block;font-size:15px;margin:15px 0 7px}
+#pulseSetup .beatChoice{display:flex;border-radius:14px;background:#eeeef3;padding:3px}
+#pulseSetup .beatChoice button{flex:1;min-height:37px;border-radius:11px;color:#35353c;font-size:15px}
+#pulseSetup .beatChoice button[aria-pressed=true]{box-shadow:0 1px 5px #20254122;color:#006bd8;font-weight:650;background:#fff}
+#pulseSetup .beatTypesTitle{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;padding:0;border:0}
+#pulseSetup .beatTitle{border-radius:0}
+#pulseSetup .beatTypesTitle b{margin:0 auto 0 0}
+#pulseSetup .beatTypesTitle button{font-size:13px;padding:0}
+#pulseSetup .beatTypes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#pulseSetup .beatTypes button{border-radius:13px;background:#f2f2f7;color:#555660;font-size:14px;min-height:42px}
+#pulseSetup .beatTypes button[aria-pressed=true]{color:#0060c5;background:#e5f1ff;box-shadow:inset 0 0 0 1.25px #6cadff;font-weight:600}
+#pulseSetup p{margin:14px 0 8px;font-size:13px;line-height:1.5;color:#676872}
+#pulseSetup p.invalid{color:#bc333a}
+@media(min-height:850px) and (min-width:620px){#pulseSetup{margin:auto;border-radius:26px}}
+@media(max-height:745px){
+ #shell .dailyPage .pulse .response{gap:5px;margin-top:8px}
+ #shell .dailyPage .pulse .askBox{padding:6px 9px}
+ #shell .dailyPage .pulse .beatSettings button{height:34px}
+ #shell .dailyPage #beatPad{height:68px}
+ #shell .dailyPage .pulse .beatBar svg{max-height:clamp(55px,9dvh,75px)}
+ #shell .dailyPage .gradedLine .response .readKeys button.whiteKey{height:100px}
+}
+@media(max-width:357px){
+ #pulseSetup .beatTypes button,#shell .dailyPage .pulse .beatTitleRow b,#shell .dailyPage .pulse .beatPrefs{font-size:13px}
+ #shell .dailyPage .pulse .pulseTools{gap:5px}
+}
+@media(max-height:680px){#shell .dailyPage .gradedLine #trainingScore svg{max-height:126px!important}}
+@media(max-height:470px) and (orientation:landscape){
+ #shell .dailyPage .pulse .beatBar svg{max-height:max(38px,calc((100dvh - 230px)/4))}
+ #shell .dailyPage .pulse .beatBars{gap:0}
+}
+@media(min-height:541px) and (max-height:850px){
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(4)) .response{gap:5px;margin-top:8px}
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(4)) #beatPad{height:clamp(68px,9dvh,83px)}
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(4)) .beatBar svg{max-height:clamp(53px,8dvh,69px)}
+ #shell .dailyPage .pulse .beatSettings button{height:36px}
+}
+@media(min-height:541px) and (max-height:755px){
+ #shell .dailyPage:has(.pulse .beatBar:nth-child(3)) .quizHead{margin-bottom:4px}
+ #shell .dailyPage:has(.pulse .beatBar:nth-child(3)) .quizHead .star{height:32px}
+ #shell .dailyPage:has(.pulse .beatBar:nth-child(3)) .drillHeader{margin-bottom:7px}
+ #shell .dailyPage:has(.pulse .beatBar:nth-child(3)) .exerciseBlock{margin-top:4px}
+ #shell .dailyPage:has(.pulse .beatBar:nth-child(3)) .practiceSegments button{height:40px}
+}
+@media(min-height:541px) and (max-height:640px){
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(3)) .response{grid-template-columns:auto 1fr;align-items:center;gap:4px 9px}
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(3)) .response>*{grid-column:1/-1}
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(3)) .response .beatSettings{grid-column:1;gap:4px;font-size:13px}
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(3)) .beatSettings b{min-width:57px}
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(3)) .beatSettings button{width:32px}
+ #shell .dailyPage .pulse:has(.beatBar:nth-child(3)) #beatPad{grid-column:2;height:55px;font-size:16px;border-radius:16px}
+ #shell .dailyPage .pulse #trainingScore{gap:0}
+}
+
+#pulseSetup .beatTypes button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:66px}
+#pulseSetup .beatTypes svg{display:block;width:auto;height:34px;max-width:100%}
+#pulseSetup .beatTypes button[aria-pressed=true] svg{filter:invert(29%) sepia(95%) saturate(1680%) hue-rotate(195deg)}
+#shell .dailyPage .pulse.graded .beatBar svg{max-height:95px!important}
+#shell .dailyPage .pulse.graded .beatBars{gap:6px}
+@media(max-height:720px){
+ #pulseSetup .beatTypes button{min-height:55px;font-size:13px}
+ #pulseSetup .beatTypes svg{height:27px}
+ #pulseSetup .beatOptions b{margin:8px 0 5px}
+ #pulseSetup .beatTypesTitle b{margin:0 auto 0 0}
+ #pulseSetup .beatTitle{padding-block:5px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #shell .dailyPage .pulse.graded .beatBar svg{max-height:58px!important}
+}
+
 #shell .dailyPage .gradedLine .response .readKeys button.whiteKey{height:clamp(106px,17dvh,148px)}
 #shell .dailyPage .gradedLine.graded .response .readKeys button.whiteKey{height:clamp(78px,13dvh,116px)}
 .pn .pnAuto{font-size:15px;margin:0 0 12px;gap:8px}
@@ -2739,16 +2897,6 @@ if('serviceWorker' in navigator && window.isSecureContext){
 #shell .pnWeak b{font-size:14px}
 #shell .pnWeak button{display:flex;justify-content:space-between;width:100%;align-items:center;color:#0875e9;font-size:15px;height:42px}
 #shell .pnWeak button span{color:#7b7c85;font-size:13px}
-@media(max-height:700px){
- #shell .dailyPage .pulse .response{gap:5px;margin-top:8px}
- #shell .dailyPage .pulse .askBox{padding:8px 12px}
- #shell .dailyPage .pulse .beatSettings button{height:34px}
- #shell .dailyPage #beatPad{height:64px}
- #shell .dailyPage .gradedLine .response .readKeys button.whiteKey{height:100px}
-}
-@media(max-height:680px){#shell .dailyPage .pulse #trainingScore svg{max-height:80px!important}#shell .dailyPage .gradedLine #trainingScore svg{max-height:126px!important}}
-
-
 </style><script src="./vexflow.js"></script><script src="./practice.js"></script><script src="./midi.js"></script><script src="./library.js"></script><script>
 window.addEventListener('pn-midi-pause',()=>reader.pauseMidi())
 PianoMidi.listen((n,on,ms)=>{
