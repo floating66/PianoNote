@@ -343,7 +343,8 @@ const Library=(()=>{
    if(a.learning||b.learning)result[drills].learning=drill.mergeLearning(a.learning,b.learning)
    if(a.date===b.date){
     const prior=d?.date===a.date?d:null
-    result[drills].daily=Array.from({length:Math.max(a.daily.length,b.daily.length)},(_,i)=>group(prior?.daily[i],a.daily[i],b.daily[i]))
+    const count=Math.max(a.daily?.length||0,b.daily?.length||0)
+    result[drills].daily=Array.from({length:count},(_,i)=>group(prior?.daily?.[i],a.daily?.[i],b.daily?.[i]))
     result[drills].extras=mapFields(a.extras,b.extras,i=>group(prior?.extras?.[i],a.extras?.[i],b.extras?.[i]))
     if(a.recap||b.recap)result[drills].recap=group(prior?.recap,a.recap,b.recap)
    }

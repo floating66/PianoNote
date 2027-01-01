@@ -1,5 +1,5 @@
 const prefix='pianonote-'+self.registration.scope+'-'
-const version=prefix+'rhythm-coach-02'
+const version=prefix+'practice-recovery-01'
 const base=self.registration.scope
 const files=['index.html', 'rhythm.js', 'piano.js', 'fingering.js', 'library.css', 'covers.css', 'vexflow.js', 'practice.js', 'midi.js', 'library.js', 'jsQR.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -36,10 +36,7 @@ self.addEventListener('fetch',e=>{
  if(!files.includes(file))return
  e.respondWith((async()=>{
   const cache=await caches.open(version),cached=await cache.match(new URL(file,base).href)
-  if(req.mode==='navigate'){
-   try{const res=await fetch(req);if(res.status>=500&&cached)return cached;return res}
-   catch(err){if(cached)return cached;throw err}
-  }
+  // Serve HTML and scripts from the same completed installation.
   return cached||fetch(req)
  })())
 })

@@ -518,6 +518,7 @@ const drill=(()=>{
   const put=x=>{out.push(x);used.add(unique(x))}
   for(const r of due()){
    if(out.length>=Math.min(reviewLimit,limit))break
+   if(r.x.type!==candidates[0].type)continue
    const x=allowed.get(ident(r.x))
    if(x&&!used.has(unique(x)))put(x)
   }
@@ -1014,6 +1015,10 @@ const drill=(()=>{
  let state,which=1,kind='daily',slotOct=4,alter=0,saveFail=false
  function save(){try{localStorage.setItem(KEY,JSON.stringify(state));window.dispatchEvent(new Event('pn-record'))}catch{saveFail=true}}
  function load(){
+  // A failed launch must not let pagehide persist a half-built day.
+  try{prepareDay()}catch(error){state=null;throw error}
+ }
+ function prepareDay(){
   if(!state){try{state=JSON.parse(localStorage.getItem(KEY))}catch{}}
   if(!state?.learning)state={...state,learning:seedLearning()}
   for(const k of tracks)state.learning[k]??={prior:{n:0,solo:0},recent:[]}
@@ -1024,19 +1029,31 @@ const drill=(()=>{
   const upgrade=saved.ties===undefined&&saved.types===previous[saved.level]
   if(upgrade)state.pulsePlan=Rhythm.preset(saved.level,saved.meter,saved.bars)
   else saved.ties??=''
-  if(state.date!==dayKey()){
+  const today=dayKey()
+  if(state.date!==today){
    kind='daily'
-   state={date:dayKey(),pulsePlan:state.pulsePlan,learning:state.learning,review:state.review||{},extras:{}}
-   state.daily=[group(readingSet()),group(steps()),group(majors()),group(rhythms())]
-   save()
+   state={date:today,pulsePlan:state.pulsePlan,learning:state.learning,review:state.review,extras:{}}
   }
-  if(!state.daily[3]){state.daily[3]=group(rhythms());save()}
-  const updated=renewPulse(state.daily[3],upgrade)
-  if(renewPulse(state.extras[3],upgrade)||updated||upgrade)save()
+  state.review??={}
+  state.extras??={}
+  // Earlier releases could save the date without any (or all) of its quizzes.
+  // Keep each existing quiz together with its answers, even after a cloud merge.
+  let changed=upgrade
+  const previousDaily=state.daily
+  const generators=[readingSet,steps,majors,rhythms]
+  state.daily=generators.map((generate,i)=>{
+   const g=previousDaily?.[i]
+   if(Array.isArray(g?.items)&&g.items.length)return g
+   changed=true
+   return group(generate())
+  })
+  if(previousDaily?.[3]===state.daily[3]&&renewPulse(state.daily[3],upgrade))changed=true
+  if(renewPulse(state.extras[3],upgrade))changed=true
   // Extend in-progress 12-question sessions without regrading earlier answers.
   for(const g of [state.daily[0],state.extras[0]]){
-   if(g?.items.length===12){g.items.push(...reading(g.items));save()}
+   if(g?.items?.length===12){g.items.push(...reading(g.items));changed=true}
   }
+  if(changed)save()
  }
  // Restore the original key order after a JSONB round trip, including legacy review IDs.
  function ident(x){
@@ -2545,14 +2562,12 @@ openLink()
 var offlineState='正在准备离线资源'
 function updateBadge(){const el=document.getElementById('offlineBadge');if(el)el.textContent=offlineState}
 if('serviceWorker' in navigator && window.isSecureContext){
- // A previous worker can serve v1 scripts alongside fresh network HTML.
- // Adopt the new bundle on idle launch, never interrupt a user interaction.
+ // The active worker serves a complete bundle. Adopt an update on idle launch only.
  if(navigator.serviceWorker.controller){
   let untouched=true
   for(const event of ['pointerdown','keydown','touchstart'])document.addEventListener(event,()=>{untouched=false},{once:true,passive:true})
   navigator.serviceWorker.addEventListener('controllerchange',()=>{
-   const stale=typeof Library==='undefined'||!Library.journalUI
-   if(stale&&untouched&&!run&&!document.hidden)location.reload()
+   if(untouched&&!run&&!document.hidden)location.reload()
   },{once:true})
  }
  navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'}).then(async reg=>{
